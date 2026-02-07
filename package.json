@@ -1,0 +1,23 @@
+{
+  "name": "stepflow",
+  "version": "0.1.0",
+  "description": "A modern, zero-backend dashboard for monitoring AWS Step Functions",
+  "keywords": [
+    "aws",
+    "step-functions",
+    "dashboard",
+    "monitoring",
+    "serverless"
+  ],
+  "homepage": "https://github.com/achelimed/stepflow",
+  "bugs": {
+    "url": "https://github.com/achelimed/stepflow/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/achelimed/stepflow.git"
+  },
+  "license": "MIT",
+  "author": "achelimed",
+  "type": "module"
+}

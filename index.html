@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stepflow - AWS Step Functions Monitor</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@500;600;700&family=Lora:ital,wght@1,400;1,500&display=swap" rel="stylesheet">
+</head>
+<body>
+<!-- Lock Screen Overlay -->
+<div id="lockScreen" class="lock-screen" style="display: none;">
+    <div class="lock-screen-content">
+        <div class="lock-screen-logo">
+            <svg viewBox="0 0 700 200" height="48">
+                <defs>
+                    <linearGradient id="lockGrad1" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
+                    <linearGradient id="lockGrad2" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#6366f1"/><stop offset="100%" stop-color="#818cf8"/></linearGradient>
+                    <linearGradient id="lockGrad3" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#10b981"/><stop offset="100%" stop-color="#34d399"/></linearGradient>
+                </defs>
+                <g transform="translate(8, 4) scale(0.85)">
+                    <path d="M 30 135 L 100 170 L 170 135" stroke="url(#lockGrad1)" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+                    <path d="M 30 95 L 100 130 L 170 95" stroke="url(#lockGrad2)" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+                    <path d="M 30 55 L 100 90 L 170 55" stroke="url(#lockGrad3)" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+                <text x="163" y="149" fill="currentColor">
+                    <tspan font-family="'Urbanist', sans-serif" font-size="136" font-weight="700" letter-spacing="-4">Step</tspan><tspan font-family="'Lora', serif" font-size="140" font-weight="400" font-style="italic">f</tspan><tspan font-family="'Urbanist', sans-serif" font-size="136" font-weight="400" letter-spacing="-2">low</tspan>
+                </text>
+            </svg>
+        </div>
+        <div class="lock-screen-icon">🔒</div>
+        <div class="lock-screen-title">Vault Locked</div>
+        <div class="lock-screen-subtitle">Enter your password to unlock your encrypted credentials</div>
+        <div class="lock-screen-profiles" id="lockScreenProfiles"></div>
+        <div class="lock-screen-form">
+            <input type="password" id="lockPasswordInput" class="lock-input" placeholder="Enter vault password..." autocomplete="off">
+            <div id="lockError" class="lock-error" style="display: none;"></div>
+            <button id="lockUnlockBtn" class="lock-btn" onclick="handleUnlockSubmit()">
+                <span class="lock-btn-text">Unlock</span>
+                <span class="lock-spinner" style="display: none;"></span>
+            </button>
+        </div>
+    </div>
+</div>
+<!-- Header with configuration button -->
+<div class="header">
+    <h1>
+        <svg class="logo-full" viewBox="0 0 700 200" height="40">
+            <defs>
+                <linearGradient id="logoGrad1" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" style="stop-color:#0ea5e9"/>
+                    <stop offset="100%" style="stop-color:#38bdf8"/>
+                </linearGradient>
+                <linearGradient id="logoGrad2" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" style="stop-color:#6366f1"/>
+                    <stop offset="100%" style="stop-color:#818cf8"/>
+                </linearGradient>
+                <linearGradient id="logoGrad3" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" style="stop-color:#10b981"/>
+                    <stop offset="100%" style="stop-color:#34d399"/>
+                </linearGradient>
+            </defs>
+            <!-- Arrow Stack Icon - aligned with text -->
+            <g transform="translate(8, 4) scale(0.85)">
+                <path d="M 30 135 L 100 170 L 170 135" stroke="url(#logoGrad1)" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+                <path d="M 30 95 L 100 130 L 170 95" stroke="url(#logoGrad2)" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+                <path d="M 30 55 L 100 90 L 170 55" stroke="url(#logoGrad3)" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            </g>
+            <!-- Title Text - A1: Step bold, f italic Lora, flow light -->
+            <text x="163" y="149" fill="currentColor">
+                <tspan font-family="'Urbanist', sans-serif" font-size="136" font-weight="700" letter-spacing="-4">Step</tspan><tspan font-family="'Lora', serif" font-size="140" font-weight="400" font-style="italic">f</tspan><tspan font-family="'Urbanist', sans-serif" font-size="136" font-weight="400" letter-spacing="-2">low</tspan>
+            </text>
+        </svg>
+    </h1>
+    <div class="header-actions">
+        <div class="profile-selector" id="profileSelector" onclick="openProfileMenu()">
+            <span class="profile-color" id="profileColor"></span>
+            <span class="profile-name" id="profileName">No profile</span>
+            <span class="profile-arrow">▼</span>
+        </div>
+        <div class="profile-menu" id="profileMenu">
+            <div class="profile-menu-header">Profiles</div>
+            <div id="profileList"></div>
+            <div class="profile-menu-footer">
+                <button class="btn-add-profile" onclick="openConfigModal(true)">+ New Profile</button>
+            </div>
+        </div>
+        <button class="btn-notification" id="notificationToggle" onclick="requestNotificationPermission()" title="Enable notifications">
+            <span class="notification-icon">🔕</span>
+        </button>
+        <button class="btn-lock" id="lockToggle" onclick="handleLockToggle()" title="Encryption disabled" style="display: none;">
+            <span class="lock-icon" id="lockIcon">🔓</span>
+        </button>
+        <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Toggle light/dark mode">
+            <span class="theme-icon" id="themeIcon">🌙</span>
+        </button>
+    </div>
+</div>
+
+<!-- Configuration Modal -->
+<div id="configModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>AWS Configuration</h2>
+            <div class="modal-header-actions">
+                <input type="file" id="importFile" accept=".json" onchange="importConfiguration(event)" style="display: none;">
+                <button class="btn-icon" onclick="document.getElementById('importFile').click()" title="Import profiles, favorites, and lists from JSON file">
+                    📥
+                </button>
+                <button class="btn-icon" onclick="exportConfiguration()" title="Export profiles, favorites, and lists (without credentials)">
+                    📤
+                </button>
+                <button class="close-modal" onclick="closeConfigModal()">&times;</button>
+            </div>
+        </div>
+        <div class="modal-body">
+            <div class="config-panel">
+                <div class="config-section-title">Profile Settings</div>
+                <div class="config-row">
+                    <div class="config-group">
+                        <label for="profileNameInput">Profile Name</label>
+                        <input type="text" id="profileNameInput" placeholder="Production, Staging, Dev...">
+                    </div>
+                    <div class="config-group">
+                        <label>Profile Color</label>
+                        <div class="color-picker" id="colorPicker">
+                            <div class="color-option" data-color="#0ea5e9" style="background: #0ea5e9"></div>
+                            <div class="color-option" data-color="#10b981" style="background: #10b981"></div>
+                            <div class="color-option" data-color="#f59e0b" style="background: #f59e0b"></div>
+                            <div class="color-option" data-color="#ef4444" style="background: #ef4444"></div>
+                            <div class="color-option" data-color="#8b5cf6" style="background: #8b5cf6"></div>
+                            <div class="color-option" data-color="#ec4899" style="background: #ec4899"></div>
+                            <div class="color-option" data-color="#6366f1" style="background: #6366f1"></div>
+                            <div class="color-option" data-color="#14b8a6" style="background: #14b8a6"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="config-section-title">AWS Credentials</div>
+                <div class="config-row">
+                    <div class="config-group">
+                        <label for="accessKeyId">Access Key ID</label>
+                        <input type="text" id="accessKeyId" placeholder="AKIAIOSFODNN7EXAMPLE">
+                    </div>
+                    <div class="config-group">
+                        <label for="secretAccessKey">Secret Access Key</label>
+                        <input type="password" id="secretAccessKey" placeholder="wJalrXUtnFEMI/K7MDENG...">
+                    </div>
+                </div>
+                <div class="config-row">
+                    <div class="config-group">
+                        <label for="sessionToken">Session Token (optional)</label>
+                        <input type="password" id="sessionToken" placeholder="FwoGZXIvYXdzEBYaD...">
+                    </div>
+                    <div class="config-group">
+                        <label for="roleArn">Role ARN (optional)</label>
+                        <input type="text" id="roleArn" placeholder="arn:aws:iam::123:role/MyRole">
+                    </div>
+                </div>
+                <div class="config-row">
+                    <div class="config-group">
+                        <label for="region">AWS Region</label>
+                        <input type="text" id="region" placeholder="eu-west-3" value="eu-west-3">
+                    </div>
+                </div>
+
+                <div class="config-section-title">Display Settings</div>
+                <div class="config-row">
+                    <div class="config-group">
+                        <label for="autoRefresh">Auto-refresh (seconds)</label>
+                        <input type="number" id="autoRefresh" value="60" min="30" max="300">
+                    </div>
+                    <div class="config-group">
+                        <label for="batchSize">API Batch Size</label>
+                        <input type="number" id="batchSize" value="2" min="1" max="5">
+                        <div class="config-hint">Number of parallel API calls (lower = slower but avoids throttling)</div>
+                    </div>
+                </div>
+                <div class="config-row">
+                    <div class="config-group">
+                        <label for="batchDelay">Batch Delay (ms)</label>
+                        <input type="number" id="batchDelay" value="500" min="100" max="2000" step="100">
+                        <div class="config-hint">Delay between batches to avoid AWS rate limits</div>
+                    </div>
+                    <div class="config-group">
+                        <label for="debugMode">Debug Mode</label>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="debugMode">
+                            <span class="toggle-slider"></span>
+                            <span class="toggle-label">Enable console logs</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="config-group">
+                    <label for="prefixesToRemove">Prefixes to remove (comma-separated)</label>
+                    <input type="text" id="prefixesToRemove" placeholder="prod-, dev-, staging-">
+                    <div class="config-hint">Prefixes will be removed from Step Function names</div>
+                </div>
+                <div class="config-group">
+                    <label for="suffixesToRemove">Suffixes to remove (comma-separated)</label>
+                    <input type="text" id="suffixesToRemove" placeholder="-prod, -dev, -staging">
+                    <div class="config-hint">Suffixes will be removed from Step Function names</div>
+                </div>
+
+                <div class="config-section-title">Security</div>
+                <div id="securityDisabled" class="security-block">
+                    <div class="security-info">
+                        <span class="security-status">🔓 Encryption disabled</span>
+                        <span class="config-hint">Credentials stored in plain text in localStorage</span>
+                    </div>
+                    <div class="security-actions">
+                        <button class="btn-primary" onclick="handleEnableEncryption()">🔐 Enable Encryption</button>
+                    </div>
+                </div>
+                <div id="securityEnabled" class="security-block" style="display: none;">
+                    <div class="security-info">
+                        <span class="security-status">🔐 Encryption enabled</span>
+                        <span class="config-hint">Credentials encrypted with AES-256-GCM</span>
+                    </div>
+                    <div class="security-actions">
+                        <button class="btn-secondary" onclick="handleChangePassword()">🔑 Change Password</button>
+                        <button class="btn-danger-outline" onclick="handleDisableEncryption()">Disable Encryption</button>
+                    </div>
+                </div>
+
+                <div class="config-actions">
+                    <button class="btn-danger" id="deleteProfileBtn" onclick="deleteCurrentProfile()" style="margin-right: auto; display: none;">🗑️ Delete Profile</button>
+                    <button class="btn-secondary" onclick="closeConfigModal()">Cancel</button>
+                    <button class="btn-primary" onclick="saveProfile()">💾 Save Profile</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Execution Detail Modal -->
+<div id="detailModal" class="modal">
+    <div class="modal-content modal-detail">
+        <div class="modal-header">
+            <h2 id="detail-modal-title">Execution Details</h2>
+            <button class="close-modal" onclick="closeDetailModal()">&times;</button>
+        </div>
+        <div class="modal-body" id="detail-modal-body">
+            <!-- Details will be injected here -->
+        </div>
+    </div>
+</div>
+
+<!-- Share Modal -->
+<div id="shareModal" class="modal">
+    <div class="modal-content modal-share">
+        <div class="modal-header">
+            <h2>📤 Share Report</h2>
+            <button class="close-modal" onclick="closeShareModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="config-panel">
+                <div class="config-row">
+                    <div class="config-group">
+                        <label for="shareDateFrom">From</label>
+                        <input type="date" id="shareDateFrom" onchange="updateSharePreview()">
+                    </div>
+                    <div class="config-group">
+                        <label for="shareDateTo">To</label>
+                        <input type="date" id="shareDateTo" onchange="updateSharePreview()">
+                    </div>
+                </div>
+                <div class="share-quick-range">
+                    <button class="quick-range-btn" onclick="setShareRange('today')">Today</button>
+                    <button class="quick-range-btn" onclick="setShareRange('yesterday')">Yesterday</button>
+                    <button class="quick-range-btn" onclick="setShareRange('week')">Last 7 days</button>
+                    <button class="quick-range-btn" onclick="setShareRange('month')">Last 30 days</button>
+                </div>
+                <div class="config-group">
+                    <label for="shareRecipient">Recipient (saved for next time)</label>
+                    <input type="email" id="shareRecipient" placeholder="team@company.com">
+                </div>
+                <div class="share-preview" id="sharePreview">
+                    <!-- Preview will be injected here -->
+                </div>
+                <div class="share-instructions">
+                    <strong>Send</strong> opens your email client with the report in the body.<br>
+                    <strong>Copy</strong> copies the formatted report to paste anywhere.
+                </div>
+                <div class="config-actions share-actions">
+                    <button class="btn-secondary" onclick="copyShareToClipboard()">📋 Copy</button>
+                    <button class="btn-primary" onclick="sendShareEmail()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                        Send
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main content -->
+<div class="container">
+    <div id="error" class="error"></div>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+        <div class="toolbar-left">
+            <div class="search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="filterInput" placeholder="Search Step Functions..." oninput="filterMachines()">
+            </div>
+            <div class="filter-tabs">
+                <button class="filter-tab active" data-tab="all" onclick="changeTab('all')">All</button>
+                <button class="filter-tab" data-tab="favorites" onclick="changeTab('favorites')">
+                    ★ Favorites
+                    <span id="favorites-count" class="badge">0</span>
+                </button>
+            </div>
+            <!-- Lists filter -->
+            <div class="lists-filter" id="lists-filter">
+                <!-- Lists filter buttons will be injected here -->
+            </div>
+        </div>
+        <div class="toolbar-right">
+            <button class="btn-share" onclick="openShareModal()" title="Share today's report by email">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                    <polyline points="16 6 12 2 8 6"></polyline>
+                    <line x1="12" y1="2" x2="12" y2="15"></line>
+                </svg>
+                Share
+            </button>
+            <div class="days-selector">
+                <button class="days-btn active" data-days="7" onclick="changeDays(7)">7 days</button>
+                <button class="days-btn" data-days="15" onclick="changeDays(15)">15 days</button>
+                <button class="days-btn" data-days="30" onclick="changeDays(30)">30 days</button>
+            </div>
+            <button class="btn-refresh" onclick="refreshExecutions()" title="Refresh executions">
+                <svg class="refresh-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M23 4v6h-6"></path>
+                    <path d="M1 20v-6h6"></path>
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Dashboard Grid -->
+    <div class="dashboard-container">
+        <!-- Fixed Header -->
+        <div class="dashboard-header" id="dashboard-header" style="display: none;">
+            <div class="dashboard-header-cell">
+                <span class="expand-all-indicator" id="expandAllBtn" onclick="toggleExpandAll()" title="Expand/Collapse all">▶</span>
+                Step Function
+            </div>
+            <div class="dashboard-header-cell">Executions (Last <span id="header-days">7</span> days)</div>
+        </div>
+        <div id="dashboard-grid" class="dashboard-grid">
+            <div class="empty-state">
+                <div class="empty-icon">⚙️</div>
+                <div class="empty-title">Configuration Required</div>
+                <div class="empty-text">Click "Settings" in the top right to configure your AWS credentials</div>
+                <button class="btn-primary" onclick="openConfigModal()">Configure Now</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Password Modal (for enable/change/disable encryption) -->
+<div id="passwordModal" class="modal">
+    <div class="modal-content modal-password">
+        <div class="modal-header">
+            <h2 id="password-modal-title">Set Encryption Password</h2>
+            <button class="close-modal" onclick="closePasswordModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="config-panel">
+                <div class="config-group" id="passwordOldGroup" style="display: none;">
+                    <label for="passwordOldInput">Current Password</label>
+                    <input type="password" id="passwordOldInput" placeholder="Enter current password..." autocomplete="off">
+                </div>
+                <div class="config-group">
+                    <label for="passwordNewInput">New Password</label>
+                    <input type="password" id="passwordNewInput" placeholder="Choose a strong password..." autocomplete="off">
+                </div>
+                <div class="config-group">
+                    <label for="passwordConfirmInput">Confirm Password</label>
+                    <input type="password" id="passwordConfirmInput" placeholder="Confirm password..." autocomplete="off">
+                </div>
+                <div id="passwordError" class="password-error" style="display: none;"></div>
+                <div class="config-hint" style="margin-top: 8px;">⚠️ If you forget this password, you will need to re-enter your AWS credentials manually.</div>
+                <div class="config-actions">
+                    <button class="btn-secondary" onclick="closePasswordModal()">Cancel</button>
+                    <button class="btn-primary" id="passwordSubmitBtn" onclick="handlePasswordSubmit()">
+                        <span id="passwordSubmitText">🔐 Enable Encryption</span>
+                        <span class="lock-spinner" id="passwordSpinner" style="display: none;"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="crypto.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
