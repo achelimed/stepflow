@@ -3513,12 +3513,12 @@ window.handleUnlockSubmit = async function() {
             // Start auto-lock
             startAutoLock(30, onAutoLock);
 
-            // Load machines
+            // Re-apply profile settings and resume auto-refresh
             if (currentProfileId) {
                 const profile = profiles.find(p => p.id === currentProfileId);
                 if (profile) {
                     applyProfile(profile);
-                    loadStateMachines();
+                    setupAutoRefresh();
                 }
             }
         } else {
