@@ -1,5 +1,5 @@
 // ===================================
-// Step Functions Monitor - Dashboard
+// Step Function's State Machines Monitor - Dashboard
 // Modern dashboard with calendar view
 // ===================================
 
@@ -682,7 +682,7 @@ function renderListsFilter() {
 }
 
 function deleteList(listName) {
-    if (!confirm(`Delete list "${listName}"? The Step Functions will not be deleted, only the list.`)) {
+    if (!confirm(`Delete list "${listName}"? The State Machines will not be deleted, only the list.`)) {
         return;
     }
 
@@ -1734,7 +1734,7 @@ async function loadStateMachines() {
     container.innerHTML = `
         <div class="loading">
             <div class="loading-spinner"></div>
-            <div>Loading Step Functions...</div>
+            <div>Loading State Machines...</div>
         </div>
     `;
 
@@ -1786,7 +1786,7 @@ async function loadStateMachines() {
             container.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-icon">🔭</div>
-                    <div class="empty-title">No Step Functions Found</div>
+                    <div class="empty-title">No State Machines Found</div>
                     <div class="empty-text">No state machines found in region ${creds.region}</div>
                 </div>
             `;
@@ -2145,11 +2145,11 @@ function renderDashboard(machines) {
         // Hide header when no machines
         header.style.display = 'none';
 
-        let message = 'No Step Functions match your criteria.';
+        let message = 'No State Machines match your criteria.';
         if (currentTab === 'favorites') {
-            message = 'No favorites yet. Click the star icon to add Step Functions to your favorites.';
+            message = 'No favorites yet. Click the star icon to add State Machines to your favorites.';
         } else if (currentListFilter) {
-            message = `No Step Functions in list "${currentListFilter}".`;
+            message = `No State Machines in list "${currentListFilter}".`;
         }
 
         container.innerHTML = `
