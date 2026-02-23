@@ -2625,6 +2625,11 @@ function createDetailPanel(machine, executions) {
         });
         const maxDuration = Math.max(...durations, 1); // avoid divide-by-zero
 
+        // Compute tick marks for the bar scale
+        const ticks = computeBarTicks(maxDuration);
+        const scaleHtml = ticks.map(t => `<span class="bar-scale-tick" style="left:${t.pct}%">${t.label}</span>`).join('');
+        const tickLinesHtml = ticks.map(t => `<div class="bar-tick" style="left:${t.pct}%"></div>`).join('');
+
         const table = document.createElement('table');
         table.className = 'execution-table';
         table.innerHTML = `
@@ -2635,7 +2640,7 @@ function createDetailPanel(machine, executions) {
                     <th class="col-date">Date</th>
                     <th class="col-time">Time</th>
                     <th class="col-duration">Duration</th>
-                    <th class="col-bar">Bar</th>
+                    <th class="col-bar"><div class="bar-scale">${scaleHtml}</div></th>
                 </tr>
             </thead>
         `;
@@ -2657,8 +2662,11 @@ function createDetailPanel(machine, executions) {
                 <td>${startDate.toLocaleTimeString()}</td>
                 <td>${durationText}</td>
                 <td>
-                    <div class="duration-bar-track">
-                        <div class="duration-bar duration-bar-${exec.status}" style="width: ${barPct}%"></div>
+                    <div class="bar-cell">
+                        <div class="duration-bar-track">
+                            <div class="duration-bar duration-bar-${exec.status}" style="width: ${barPct}%"></div>
+                        </div>
+                        ${tickLinesHtml}
                     </div>
                 </td>
             `;
@@ -2678,6 +2686,44 @@ function createDetailPanel(machine, executions) {
     return panel;
 }
 
+
+// Compute nice tick positions for the duration bar scale
+function computeBarTicks(maxDuration) {
+    if (maxDuration <= 0) return [];
+
+    const steps = [
+        1000, 2000, 5000, 10000, 15000, 30000,
+        60000, 120000, 300000, 600000, 900000, 1800000,
+        3600000, 7200000, 10800000, 21600000,
+        43200000, 86400000
+    ];
+
+    // Pick the step that yields 2-6 ticks
+    let bestStep = steps[steps.length - 1];
+    for (const step of steps) {
+        const count = Math.floor(maxDuration / step);
+        if (count >= 2 && count <= 6) {
+            bestStep = step;
+            break;
+        }
+    }
+
+    const ticks = [];
+    for (let v = bestStep; v < maxDuration; v += bestStep) {
+        const pct = (v / maxDuration) * 100;
+        if (pct > 95) break;
+        ticks.push({ label: formatTickLabel(v), pct });
+    }
+    return ticks;
+}
+
+function formatTickLabel(ms) {
+    if (ms < 60000) return `${Math.round(ms / 1000)}s`;
+    if (ms < 3600000) return `${Math.round(ms / 60000)}m`;
+    const h = ms / 3600000;
+    if (ms < 86400000) return Number.isInteger(h) ? `${h}h` : `${h.toFixed(1)}h`;
+    return `${Math.round(ms / 86400000)}d`;
+}
 
 // Toggle status filter for a machine
 window.toggleStatusFilter = function(machineArn, status) {
