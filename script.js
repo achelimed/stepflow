@@ -19,7 +19,6 @@ let currentTab = 'all';
 let prefixesToRemove = [];
 let suffixesToRemove = [];
 let statusFilters = new Map(); // Track selected status filter per machine ARN
-let chartViewMachines = new Set(); // Track which machines are showing chart view
 let previousExecutionStates = new Map(); // Track execution states before refresh: executionArn -> {status, machineName, executionName, startDate}
 let notificationsEnabled = false; // Browser notifications permission
 let isInitialLoad = true; // Track if this is the first load (show loading spinner) or a refresh (silent)
@@ -2029,15 +2028,6 @@ function updateMachineRow(row, machine) {
             // Create and append new detail panel
             const newDetailPanel = createDetailPanel(machine, filteredExecutions);
             row.appendChild(newDetailPanel);
-            
-            // If chart view was active, redraw chart
-            if (chartViewMachines.has(machine.stateMachineArn)) {
-                const safeId = machine.stateMachineArn.split(':').pop();
-                const chartId = `duration-chart-${safeId}`;
-                requestAnimationFrame(() => {
-                    drawDurationChart(chartId, machine.stateMachineArn, safeId);
-                });
-            }
         }
     }
 }
@@ -2559,9 +2549,6 @@ function createDetailPanel(machine, executions) {
 
     // Get current filter for this machine
     const currentFilter = statusFilters.get(machine.stateMachineArn) || null;
-    const chartId = `duration-chart-${machine.stateMachineArn.split(':').pop()}`;
-    const safeId = machine.stateMachineArn.split(':').pop();
-    const isChartView = chartViewMachines.has(machine.stateMachineArn);
 
     panel.innerHTML = `
         <div class="detail-header">
@@ -2610,24 +2597,7 @@ function createDetailPanel(machine, executions) {
             </div>
         </div>
         ${currentFilter ? `<div class="filter-indicator">Filtered by: <strong>${currentFilter}</strong> <button class="clear-filter-btn" onclick="toggleStatusFilter('${machine.stateMachineArn}', '${currentFilter}')">✕ Clear</button></div>` : ''}
-
-        <div class="view-toggle">
-            <button class="view-toggle-btn ${!isChartView ? 'active' : ''}" data-view="cards" onclick="switchDetailView('${safeId}', 'cards', '${chartId}', '${machine.stateMachineArn}')">
-                📋 Cards
-            </button>
-            <button class="view-toggle-btn ${isChartView ? 'active' : ''}" data-view="chart" onclick="switchDetailView('${safeId}', 'chart', '${chartId}', '${machine.stateMachineArn}')">
-                📊 Chart
-            </button>
-        </div>
-
-        <div class="detail-view-container">
-            <div class="execution-list" id="exec-list-${safeId}" style="${isChartView ? 'display: none;' : ''}">
-            </div>
-            <div class="chart-container" id="chart-container-${safeId}" style="${isChartView ? 'display: block;' : 'display: none;'}">
-                <canvas id="${chartId}"></canvas>
-                <div class="chart-tooltip" id="tooltip-${safeId}"></div>
-            </div>
-        </div>
+        <div class="execution-table-wrapper"></div>
     `;
 
     // Filter executions based on current status filter
@@ -2635,365 +2605,79 @@ function createDetailPanel(machine, executions) {
     if (currentFilter) {
         filteredExecutions = executions.filter(exec => exec.status === currentFilter);
     }
-    
+
     // Sort by startDate descending (newest first)
     filteredExecutions = [...filteredExecutions].sort((a, b) => new Date(b.startDate) - new Date(a.startDate));
 
-    // Add execution cards
-    const listContainer = panel.querySelector('.execution-list');
+    const wrapper = panel.querySelector('.execution-table-wrapper');
 
     if (filteredExecutions.length === 0) {
-        listContainer.innerHTML = `<div class="no-data">${currentFilter ? `No ${currentFilter} executions in this period` : 'No executions in this period'}</div>`;
+        wrapper.innerHTML = `<div class="no-data">${currentFilter ? `No ${currentFilter} executions in this period` : 'No executions in this period'}</div>`;
     } else {
-        filteredExecutions.slice(0, 20).forEach(exec => {
-            const card = createExecutionCard(exec);
-            listContainer.appendChild(card);
+        const displayedExecs = filteredExecutions.slice(0, 20);
+        const now = Date.now();
+
+        // Compute durations and maxDuration for proportional bars
+        const durations = displayedExecs.map(exec => {
+            if (exec.stopDate) return new Date(exec.stopDate) - new Date(exec.startDate);
+            if (exec.status === 'RUNNING') return now - new Date(exec.startDate);
+            return 0;
         });
+        const maxDuration = Math.max(...durations, 1); // avoid divide-by-zero
+
+        const table = document.createElement('table');
+        table.className = 'execution-table';
+        table.innerHTML = `
+            <thead>
+                <tr>
+                    <th class="col-name">Name</th>
+                    <th class="col-status">Status</th>
+                    <th class="col-date">Date</th>
+                    <th class="col-time">Time</th>
+                    <th class="col-duration">Duration</th>
+                    <th class="col-bar">Bar</th>
+                </tr>
+            </thead>
+        `;
+
+        const tbody = document.createElement('tbody');
+        displayedExecs.forEach((exec, i) => {
+            const startDate = new Date(exec.startDate);
+            const durationMs = durations[i];
+            const durationText = exec.stopDate ? formatDuration(durationMs) : (exec.status === 'RUNNING' ? 'Running...' : '-');
+            const barPct = (durationMs / maxDuration) * 100;
+
+            const tr = document.createElement('tr');
+            tr.className = 'execution-table-row';
+            tr.onclick = () => openDetailModal(exec);
+            tr.innerHTML = `
+                <td class="exec-cell-name" title="${cleanMachineName(exec.name)}">${cleanMachineName(exec.name)}</td>
+                <td><span class="execution-status ${exec.status}">${exec.status}</span></td>
+                <td>${startDate.toLocaleDateString()}</td>
+                <td>${startDate.toLocaleTimeString()}</td>
+                <td>${durationText}</td>
+                <td>
+                    <div class="duration-bar-track">
+                        <div class="duration-bar duration-bar-${exec.status}" style="width: ${barPct}%"></div>
+                    </div>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        wrapper.appendChild(table);
 
         if (filteredExecutions.length > 20) {
             const moreInfo = document.createElement('div');
             moreInfo.className = 'no-data';
             moreInfo.textContent = `Showing 20 of ${filteredExecutions.length} executions`;
-            listContainer.appendChild(moreInfo);
+            wrapper.appendChild(moreInfo);
         }
-    }
-
-    // If chart view is active, draw the chart after DOM is ready
-    if (isChartView) {
-        requestAnimationFrame(() => {
-            drawDurationChart(chartId, machine.stateMachineArn, safeId);
-        });
     }
 
     return panel;
 }
 
-// Switch between cards and chart view
-window.switchDetailView = function(safeId, view, chartId, machineArn) {
-    const cardsContainer = document.getElementById(`exec-list-${safeId}`);
-    const chartContainer = document.getElementById(`chart-container-${safeId}`);
-    const panel = cardsContainer.closest('.detail-panel');
-    const buttons = panel.querySelectorAll('.view-toggle-btn');
-
-    buttons.forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.view === view);
-    });
-
-    if (view === 'cards') {
-        cardsContainer.style.display = 'grid';
-        chartContainer.style.display = 'none';
-        chartViewMachines.delete(machineArn);
-    } else {
-        cardsContainer.style.display = 'none';
-        chartContainer.style.display = 'block';
-        chartViewMachines.add(machineArn);
-        drawDurationChart(chartId, machineArn, safeId);
-    }
-}
-
-// Store chart data for tooltip
-let chartDataCache = {};
-
-// Draw duration chart
-function drawDurationChart(chartId, machineArn, safeId) {
-    const canvas = document.getElementById(chartId);
-    if (!canvas) return;
-
-    // Make canvas responsive
-    const container = canvas.parentElement;
-    const dpr = window.devicePixelRatio || 1;
-    const rect = container.getBoundingClientRect();
-
-    canvas.width = rect.width * dpr;
-    canvas.height = 250 * dpr;
-    canvas.style.width = rect.width + 'px';
-    canvas.style.height = '250px';
-
-    const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-
-    const executions = machineExecutions.get(machineArn) || [];
-
-    // Filter executions within date range and calculate durations
-    // Include RUNNING executions with duration = now - startDate
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - currentDays);
-    const now = Date.now();
-
-    const execsWithDuration = executions
-        .filter(exec => new Date(exec.startDate) >= cutoffDate)
-        .filter(exec => exec.stopDate || exec.status === 'RUNNING') // Include completed and RUNNING
-        .map(exec => ({
-            date: new Date(exec.startDate),
-            duration: exec.stopDate
-                ? new Date(exec.stopDate) - new Date(exec.startDate)
-                : now - new Date(exec.startDate), // RUNNING: current duration
-            status: exec.status,
-            name: exec.name
-        }))
-        .sort((a, b) => a.date - b.date);
-
-    // Clear canvas
-    const width = rect.width;
-    const height = 250;
-    const padding = { top: 20, right: 20, bottom: 40, left: 60 };
-    const chartWidth = width - padding.left - padding.right;
-    const chartHeight = height - padding.top - padding.bottom;
-
-    ctx.clearRect(0, 0, width, height);
-
-    if (execsWithDuration.length === 0) {
-        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim();
-        ctx.font = '14px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('No executions to display', width / 2, height / 2);
-        chartDataCache[safeId] = null;
-        return;
-    }
-
-    // Calculate scales
-    const minDate = execsWithDuration[0].date;
-    const maxDate = execsWithDuration[execsWithDuration.length - 1].date;
-    const rawMaxDuration = Math.max(...execsWithDuration.map(e => e.duration));
-    
-    // Round maxDuration to a nice value for clean grid lines
-    const maxDuration = getNiceMaxValue(rawMaxDuration);
-
-    const xScale = (date) => {
-        if (maxDate.getTime() === minDate.getTime()) return padding.left + chartWidth / 2;
-        return padding.left + ((date - minDate) / (maxDate - minDate)) * chartWidth;
-    };
-
-    const yScale = (duration) => {
-        return padding.top + chartHeight - (duration / maxDuration) * chartHeight;
-    };
-
-    // Store points for tooltip
-    const points = execsWithDuration.map(exec => ({
-        x: xScale(exec.date),
-        y: yScale(exec.duration),
-        duration: exec.duration,
-        date: exec.date,
-        status: exec.status,
-        name: exec.name
-    }));
-
-    chartDataCache[safeId] = { points, canvas };
-
-    // Get theme colors
-    const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim();
-    const gridColor = getComputedStyle(document.documentElement).getPropertyValue('--border-color').trim();
-    const lineColor = getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim();
-    const successColor = getComputedStyle(document.documentElement).getPropertyValue('--color-success').trim();
-    const failColor = getComputedStyle(document.documentElement).getPropertyValue('--color-danger').trim();
-    const runningColor = getComputedStyle(document.documentElement).getPropertyValue('--color-running').trim();
-
-    // Draw grid lines
-    ctx.strokeStyle = gridColor;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([5, 5]);
-
-    // Horizontal grid lines (5 lines at 0%, 25%, 50%, 75%, 100% of maxDuration)
-    for (let i = 0; i <= 4; i++) {
-        const duration = maxDuration * (1 - i / 4);
-        const y = yScale(duration);
-        ctx.beginPath();
-        ctx.moveTo(padding.left, y);
-        ctx.lineTo(width - padding.right, y);
-        ctx.stroke();
-    }
-
-    ctx.setLineDash([]);
-
-    // Draw Y-axis labels
-    ctx.fillStyle = textColor;
-    ctx.font = '11px Inter, sans-serif';
-    ctx.textAlign = 'right';
-
-    for (let i = 0; i <= 4; i++) {
-        const duration = maxDuration * (1 - i / 4);
-        const y = yScale(duration);
-        ctx.fillText(formatDurationShort(duration), padding.left - 8, y + 4);
-    }
-
-    // Draw X-axis labels
-    ctx.textAlign = 'center';
-    const dateRange = maxDate - minDate;
-    const numLabels = Math.min(5, execsWithDuration.length);
-
-    for (let i = 0; i < numLabels; i++) {
-        const date = new Date(minDate.getTime() + (dateRange / (numLabels - 1 || 1)) * i);
-        const x = xScale(date);
-        ctx.fillText(`${date.getDate()}/${date.getMonth() + 1}`, x, height - padding.bottom + 20);
-    }
-
-    // Draw line
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-
-    execsWithDuration.forEach((exec, i) => {
-        const x = xScale(exec.date);
-        const y = yScale(exec.duration);
-
-        if (i === 0) {
-            ctx.moveTo(x, y);
-        } else {
-            ctx.lineTo(x, y);
-        }
-    });
-
-    ctx.stroke();
-
-    // Draw points
-    execsWithDuration.forEach(exec => {
-        const x = xScale(exec.date);
-        const y = yScale(exec.duration);
-
-        ctx.beginPath();
-        ctx.arc(x, y, 5, 0, Math.PI * 2);
-        ctx.fillStyle = exec.status === 'SUCCEEDED' ? successColor :
-                        exec.status === 'FAILED' ? failColor :
-                        exec.status === 'RUNNING' ? runningColor : lineColor;
-        ctx.fill();
-    });
-
-    // Draw Y-axis title
-    ctx.save();
-    ctx.translate(15, height / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillStyle = textColor;
-    ctx.textAlign = 'center';
-    ctx.font = '12px Inter, sans-serif';
-    ctx.fillText('Duration', 0, 0);
-    ctx.restore();
-
-    // Setup tooltip events
-    setupChartTooltip(canvas, safeId);
-}
-
-// Setup tooltip for chart
-function setupChartTooltip(canvas, safeId) {
-    const tooltip = document.getElementById(`tooltip-${safeId}`);
-
-    // Remove existing listeners
-    canvas.onmousemove = null;
-    canvas.onmouseleave = null;
-
-    canvas.onmousemove = function(e) {
-        const data = chartDataCache[safeId];
-        if (!data || !data.points) return;
-
-        const rect = canvas.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-
-        // Find closest point
-        let closestPoint = null;
-        let minDist = 30; // Max distance to show tooltip (increased for better detection)
-
-        for (const point of data.points) {
-            const dist = Math.sqrt(Math.pow(point.x - x, 2) + Math.pow(point.y - y, 2));
-            if (dist < minDist) {
-                minDist = dist;
-                closestPoint = point;
-            }
-        }
-
-        if (closestPoint) {
-            // Change cursor to pointer when near a point
-            canvas.style.cursor = 'pointer';
-            
-            tooltip.innerHTML = `
-                <div class="tooltip-title">${cleanMachineName(closestPoint.name)}</div>
-                <div class="tooltip-row"><span>Duration:</span> <strong>${formatDuration(closestPoint.duration)}</strong></div>
-                <div class="tooltip-row"><span>Date:</span> ${closestPoint.date.toLocaleDateString()}</div>
-                <div class="tooltip-row"><span>Time:</span> ${closestPoint.date.toLocaleTimeString()}</div>
-                <div class="tooltip-row"><span>Status:</span> <span class="tooltip-status ${closestPoint.status}">${closestPoint.status}</span></div>
-            `;
-            tooltip.style.display = 'block';
-            tooltip.style.left = (closestPoint.x + 10) + 'px';
-            tooltip.style.top = (closestPoint.y - 10) + 'px';
-
-            // Adjust if tooltip goes off right edge
-            const tooltipRect = tooltip.getBoundingClientRect();
-            const containerRect = canvas.parentElement.getBoundingClientRect();
-            if (tooltipRect.right > containerRect.right) {
-                tooltip.style.left = (closestPoint.x - tooltipRect.width - 10) + 'px';
-            }
-        } else {
-            canvas.style.cursor = 'default';
-            tooltip.style.display = 'none';
-        }
-    };
-
-    canvas.onmouseleave = function() {
-        canvas.style.cursor = 'default';
-        tooltip.style.display = 'none';
-    };
-}
-
-// Get a nice rounded max value for chart Y-axis
-function getNiceMaxValue(value) {
-    if (value <= 0) return 1000; // 1 second minimum
-    
-    // Define nice intervals in milliseconds
-    const intervals = [
-        1000,       // 1s
-        5000,       // 5s
-        10000,      // 10s
-        30000,      // 30s
-        60000,      // 1m
-        120000,     // 2m
-        300000,     // 5m
-        600000,     // 10m
-        900000,     // 15m
-        1800000,    // 30m
-        3600000,    // 1h
-        7200000,    // 2h
-        10800000,   // 3h
-        14400000,   // 4h
-        18000000,   // 5h
-        21600000,   // 6h
-        43200000,   // 12h
-        86400000,   // 24h
-    ];
-    
-    // Find the smallest interval that is >= value
-    for (const interval of intervals) {
-        if (interval >= value) {
-            return interval;
-        }
-    }
-    
-    // For values > 24h, round up to nearest day
-    const days = Math.ceil(value / 86400000);
-    return days * 86400000;
-}
-
-// Format duration for chart labels (with more precision)
-function formatDurationShort(ms) {
-    if (ms <= 0) return '0s';
-    
-    const seconds = Math.floor(ms / 1000);
-    if (seconds < 60) return `${seconds}s`;
-    
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m`;
-    
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
-    
-    if (hours < 24) {
-        if (remainingMinutes === 0) {
-            return `${hours}h`;
-        }
-        return `${hours}h${remainingMinutes}m`;
-    }
-    
-    const days = Math.floor(hours / 24);
-    return `${days}d`;
-}
 
 // Toggle status filter for a machine
 window.toggleStatusFilter = function(machineArn, status) {
@@ -3009,31 +2693,6 @@ window.toggleStatusFilter = function(machineArn, status) {
 
     // Re-render the dashboard to update the detail panel
     filterMachines();
-}
-
-function createExecutionCard(exec) {
-    const card = document.createElement('div');
-    card.className = 'execution-card';
-    card.onclick = () => openDetailModal(exec);
-
-    const startDate = new Date(exec.startDate);
-    const stopDate = exec.stopDate ? new Date(exec.stopDate) : null;
-    const duration = stopDate ? formatDuration(stopDate - startDate) : 'Running...';
-    const cleanedName = cleanMachineName(exec.name);
-
-    card.innerHTML = `
-        <div class="execution-card-header">
-            <div class="execution-name">${cleanedName}</div>
-            <span class="execution-status ${exec.status}">${exec.status}</span>
-        </div>
-        <div class="execution-meta">
-            <span>📅 ${startDate.toLocaleDateString()}</span>
-            <span>🕐 ${startDate.toLocaleTimeString()}</span>
-            <span>⏱️ ${duration}</span>
-        </div>
-    `;
-
-    return card;
 }
 
 function toggleMachineExpanded(arn, row) {
