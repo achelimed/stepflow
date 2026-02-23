@@ -22,7 +22,6 @@ let statusFilters = new Map(); // Track selected status filter per machine ARN
 let previousExecutionStates = new Map(); // Track execution states before refresh: executionArn -> {status, machineName, executionName, startDate}
 let notificationsEnabled = false; // Browser notifications permission
 let isInitialLoad = true; // Track if this is the first load (show loading spinner) or a refresh (silent)
-let refreshCycleCount = 0; // Count refresh cycles since last reset - notifications enabled after >= 1
 let debugMode = false; // Console logging
 let refreshAbortController = null; // AbortController to cancel ongoing refresh
 let isRefreshing = false; // Track if a refresh is in progress
@@ -218,12 +217,13 @@ window.toggleTheme = function() {
 // ===================================
 
 function initNotifications() {
-    // Check if notifications are already granted
-    if ('Notification' in window && Notification.permission === 'granted') {
+    // Restore user preference from localStorage (default to false)
+    const stored = localStorage.getItem('notificationsEnabled');
+    if ('Notification' in window && Notification.permission === 'granted' && stored === 'true') {
         notificationsEnabled = true;
-        updateNotificationButton();
     }
-    
+    updateNotificationButton();
+
     // Create toast container if it doesn't exist
     if (!document.getElementById('toast-container')) {
         const toastContainer = document.createElement('div');
@@ -242,18 +242,20 @@ window.requestNotificationPermission = async function() {
         });
         return;
     }
-    
-    if (Notification.permission === 'granted') {
-        notificationsEnabled = true;
+
+    // Toggle off if currently enabled
+    if (notificationsEnabled) {
+        notificationsEnabled = false;
+        localStorage.setItem('notificationsEnabled', 'false');
         updateNotificationButton();
         showToast({
-            title: '🔔 Notifications',
-            message: 'Notifications are already enabled',
-            status: 'SUCCEEDED'
+            title: '🔕 Notifications disabled',
+            message: 'You will no longer receive alerts',
+            status: 'ABORTED'
         });
         return;
     }
-    
+
     if (Notification.permission === 'denied') {
         showToast({
             title: '🔕 Notifications blocked',
@@ -262,12 +264,15 @@ window.requestNotificationPermission = async function() {
         });
         return;
     }
-    
+
     try {
-        const permission = await Notification.requestPermission();
+        const permission = Notification.permission === 'granted'
+            ? 'granted'
+            : await Notification.requestPermission();
         notificationsEnabled = permission === 'granted';
+        localStorage.setItem('notificationsEnabled', String(notificationsEnabled));
         updateNotificationButton();
-        
+
         if (notificationsEnabled) {
             showToast({
                 title: '🔔 Notifications enabled',
@@ -1050,7 +1055,6 @@ function switchProfile(profileId) {
         expandedMachines.clear();
         statusFilters.clear();
         isInitialLoad = true;
-        refreshCycleCount = 0;
 
         loadExecutionCache();
         loadStateMachines();
@@ -1219,7 +1223,6 @@ window.saveProfile = async function() {
         expandedMachines.clear();
         statusFilters.clear();
         isInitialLoad = true;
-        refreshCycleCount = 0;
 
         loadExecutionCache();
         await loadStateMachines();
@@ -1267,7 +1270,6 @@ window.deleteCurrentProfile = function() {
                 machineExecutions.clear();
                 loadExecutionCache();
                 isInitialLoad = true;
-                refreshCycleCount = 0;
                 loadStateMachines();
             }
         }
@@ -1924,8 +1926,7 @@ async function loadAllMachineExecutions(forceFetchAll = false) {
         }
 
         // Check for status changes and show notifications
-        // Skip on initial load AND on first refresh cycle (to establish baseline)
-        if (!isInitialLoad && refreshCycleCount >= 1) {
+        if (!isInitialLoad) {
             checkForStatusChanges();
         }
 
@@ -1936,7 +1937,6 @@ async function loadAllMachineExecutions(forceFetchAll = false) {
         } else {
             // Differential update — pass ALL visible machines, not just fetched ones
             updateDashboardDifferential(allVisibleMachines);
-            refreshCycleCount++;
         }
     } catch (error) {
         debugError('Error in loadAllMachineExecutions:', error);
