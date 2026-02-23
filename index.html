@@ -186,6 +186,11 @@
                         <div class="config-hint">Delay between batches to avoid AWS rate limits</div>
                     </div>
                     <div class="config-group">
+                        <label for="autoLockMinutes">Auto-lock (minutes)</label>
+                        <input type="number" id="autoLockMinutes" value="30" min="0" max="120" step="1">
+                        <div class="config-hint">0 to disable auto-lock</div>
+                    </div>
+                    <div class="config-group">
                         <label for="debugMode">Debug Mode</label>
                         <label class="toggle-switch">
                             <input type="checkbox" id="debugMode">
