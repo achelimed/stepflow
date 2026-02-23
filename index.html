@@ -76,6 +76,15 @@
         </svg>
     </h1>
     <div class="header-actions">
+        <button class="btn-notification" id="notificationToggle" onclick="requestNotificationPermission()" title="Enable notifications">
+            <span class="notification-icon">🔕</span>
+        </button>
+        <button class="btn-lock" id="lockToggle" onclick="handleLockToggle()" title="Encryption disabled" style="display: none;">
+            <span class="lock-icon" id="lockIcon">🔓</span>
+        </button>
+        <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Toggle light/dark mode">
+            <span class="theme-icon" id="themeIcon">🌙</span>
+        </button>
         <div class="profile-selector" id="profileSelector" onclick="openProfileMenu()">
             <span class="profile-color" id="profileColor"></span>
             <span class="profile-name" id="profileName">No profile</span>
@@ -88,15 +97,6 @@
                 <button class="btn-add-profile" onclick="openConfigModal(true)">+ New Profile</button>
             </div>
         </div>
-        <button class="btn-notification" id="notificationToggle" onclick="requestNotificationPermission()" title="Enable notifications">
-            <span class="notification-icon">🔕</span>
-        </button>
-        <button class="btn-lock" id="lockToggle" onclick="handleLockToggle()" title="Encryption disabled" style="display: none;">
-            <span class="lock-icon" id="lockIcon">🔓</span>
-        </button>
-        <button class="btn-theme" id="themeToggle" onclick="toggleTheme()" title="Toggle light/dark mode">
-            <span class="theme-icon" id="themeIcon">🌙</span>
-        </button>
     </div>
 </div>
 
