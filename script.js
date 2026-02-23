@@ -13,6 +13,7 @@ let autoRefreshIntervalId = null;
 let autoRefreshSeconds = 60;
 let batchSize = 2;
 let batchDelay = 500;
+let autoLockMinutes = 30;
 let expandedMachines = new Set();
 let favorites = new Set();
 let currentTab = 'all';
@@ -535,7 +536,7 @@ async function init() {
 
     // Start auto-lock if vault is unlocked
     if (isVaultUnlocked()) {
-        startAutoLock(30, onAutoLock);
+        startAutoLock(autoLockMinutes, onAutoLock);
     }
 
     // If we have a current profile, load its data
@@ -947,6 +948,7 @@ function applyProfile(profile) {
     autoRefreshSeconds = profile.autoRefresh || 60;
     batchSize = profile.batchSize || 2;
     batchDelay = profile.batchDelay || 500;
+    autoLockMinutes = profile.autoLockMinutes !== undefined ? profile.autoLockMinutes : 30;
     prefixesToRemove = profile.prefixes || [];
     suffixesToRemove = profile.suffixes || [];
 
@@ -959,6 +961,7 @@ function applyProfile(profile) {
     document.getElementById('autoRefresh').value = profile.autoRefresh || 60;
     document.getElementById('batchSize').value = profile.batchSize || 2;
     document.getElementById('batchDelay').value = profile.batchDelay || 500;
+    document.getElementById('autoLockMinutes').value = profile.autoLockMinutes !== undefined ? profile.autoLockMinutes : 30;
     document.getElementById('prefixesToRemove').value = (profile.prefixes || []).join(', ');
     document.getElementById('suffixesToRemove').value = (profile.suffixes || []).join(', ');
 }
@@ -1172,6 +1175,7 @@ window.saveProfile = async function() {
         autoRefresh: parseInt(document.getElementById('autoRefresh').value) || 60,
         batchSize: parseInt(document.getElementById('batchSize').value) || 2,
         batchDelay: parseInt(document.getElementById('batchDelay').value) || 500,
+        autoLockMinutes: parseInt(document.getElementById('autoLockMinutes').value) || 0,
         prefixes: document.getElementById('prefixesToRemove').value.split(',').map(p => p.trim()).filter(p => p),
         suffixes: document.getElementById('suffixesToRemove').value.split(',').map(s => s.trim()).filter(s => s)
     };
@@ -3216,7 +3220,7 @@ window.handleUnlockSubmit = async function() {
             hideLockScreen();
 
             // Start auto-lock
-            startAutoLock(30, onAutoLock);
+            startAutoLock(autoLockMinutes, onAutoLock);
 
             // Re-apply profile settings and resume auto-refresh
             if (currentProfileId) {
@@ -3442,7 +3446,7 @@ window.handlePasswordSubmit = async function() {
             localStorage.removeItem('stepflow_profiles');
 
             debugLog('Encryption enabled');
-            startAutoLock(30, onAutoLock);
+            startAutoLock(autoLockMinutes, onAutoLock);
             updateVaultUI();
             closePasswordModal();
             showSuccess('Encryption enabled! Your credentials are now protected.');
@@ -3463,7 +3467,7 @@ window.handlePasswordSubmit = async function() {
             }
 
             debugLog('Password changed');
-            startAutoLock(30, onAutoLock);
+            startAutoLock(autoLockMinutes, onAutoLock);
             closePasswordModal();
             showSuccess('Password changed successfully');
         }
