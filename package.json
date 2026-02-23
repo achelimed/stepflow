@@ -1,7 +1,7 @@
 {
   "name": "stepflow",
   "version": "0.1.0",
-  "description": "A modern, zero-backend dashboard for monitoring AWS Step Functions",
+  "description": "A modern, zero-backend dashboard for monitoring AWS Step Function's State Machines",
   "keywords": [
     "aws",
     "step-functions",

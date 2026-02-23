@@ -9,7 +9,7 @@ Stepflow runs entirely in your browser. AWS credentials are stored in `localStor
 ## Recommendations
 
 - Always enable the encryption vault in production use
-- Use IAM credentials with minimal permissions (read-only access to Step Functions)
+- Use IAM credentials with minimal permissions (read-only access to State Machines)
 - Use temporary session tokens or assume-role when possible
 - Lock the vault when stepping away from your machine
 

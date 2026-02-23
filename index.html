@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stepflow - AWS Step Functions Monitor</title>
+    <title>Stepflow - AWS Step Function's State Machines Monitor</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="stylesheet" href="style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -202,12 +202,12 @@
                 <div class="config-group">
                     <label for="prefixesToRemove">Prefixes to remove (comma-separated)</label>
                     <input type="text" id="prefixesToRemove" placeholder="prod-, dev-, staging-">
-                    <div class="config-hint">Prefixes will be removed from Step Function names</div>
+                    <div class="config-hint">Prefixes will be removed from State Machine names</div>
                 </div>
                 <div class="config-group">
                     <label for="suffixesToRemove">Suffixes to remove (comma-separated)</label>
                     <input type="text" id="suffixesToRemove" placeholder="-prod, -dev, -staging">
-                    <div class="config-hint">Suffixes will be removed from Step Function names</div>
+                    <div class="config-hint">Suffixes will be removed from State Machine names</div>
                 </div>
 
                 <div class="config-section-title">Security</div>
@@ -311,7 +311,7 @@
         <div class="toolbar-left">
             <div class="search-box">
                 <span class="search-icon">🔍</span>
-                <input type="text" id="filterInput" placeholder="Search Step Functions..." oninput="filterMachines()">
+                <input type="text" id="filterInput" placeholder="Search State Machines..." oninput="filterMachines()">
             </div>
             <div class="filter-tabs">
                 <button class="filter-tab active" data-tab="all" onclick="changeTab('all')">All</button>
@@ -355,7 +355,7 @@
         <div class="dashboard-header" id="dashboard-header" style="display: none;">
             <div class="dashboard-header-cell">
                 <span class="expand-all-indicator" id="expandAllBtn" onclick="toggleExpandAll()" title="Expand/Collapse all">▶</span>
-                Step Function
+                State Machine
             </div>
             <div class="dashboard-header-cell">Executions (Last <span id="header-days">7</span> days)</div>
         </div>

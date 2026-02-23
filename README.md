@@ -1,6 +1,6 @@
 # Stepflow
 
-A modern, zero-backend dashboard for monitoring AWS Step Functions.
+A modern, zero-backend dashboard for monitoring AWS Step Function's State Machines.
 
 Stepflow runs entirely in your browser. No server, no backend, no SDK — just open `index.html` and connect to your AWS account.
 
@@ -43,7 +43,7 @@ Then:
 
 ## AWS permissions
 
-Stepflow needs read-only access to Step Functions. Minimal IAM policy:
+Stepflow needs read-only access to State Machines. Minimal IAM policy:
 
 ```json
 {
