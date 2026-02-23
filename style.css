@@ -1575,12 +1575,20 @@ body {
     text-overflow: ellipsis;
 }
 
+/* Bar cell: relative wrapper for track + tick marks */
+.bar-cell {
+    position: relative;
+    width: 100%;
+}
+
 .duration-bar-track {
     width: 100%;
     height: 16px;
     background: var(--bg-primary);
     border-radius: 4px;
     overflow: hidden;
+    position: relative;
+    z-index: 0;
 }
 
 .duration-bar {
@@ -1595,6 +1603,48 @@ body {
 .duration-bar-RUNNING   { background: var(--color-running); animation: runningFade 2s ease-in-out infinite; }
 .duration-bar-TIMED_OUT { background: var(--color-warning); }
 .duration-bar-ABORTED   { background: var(--color-neutral); }
+
+/* Tick marks overlaid on bar rows */
+.bar-tick {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 100%;
+    background: var(--text-muted);
+    opacity: 0.2;
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Header scale for bar column */
+.bar-scale {
+    position: relative;
+    width: 100%;
+    height: 14px;
+    margin-top: 2px;
+}
+
+.bar-scale-tick {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    font-size: 9px;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+    line-height: 1;
+}
+
+/* Thin line above the label */
+.bar-scale-tick::before {
+    content: '';
+    display: block;
+    width: 1px;
+    height: 4px;
+    background: var(--text-muted);
+    opacity: 0.4;
+    margin: 0 auto 1px;
+}
 
 @media (max-width: 768px) {
     .execution-table .col-date,
