@@ -1944,6 +1944,7 @@ async function loadAllMachineExecutions(forceFetchAll = false) {
         }
     } catch (error) {
         debugError('Error in loadAllMachineExecutions:', error);
+        showError(`Refresh failed: ${error.message}`);
         // Always render dashboard on initial load to remove spinner
         if (isInitialLoad) {
             filterMachines();
@@ -2116,6 +2117,18 @@ async function loadMachineExecutions(machineArn, creds, retryCount = 0) {
         }
 
         debugError(`Error loading executions for ${machineArn}:`, error.message);
+
+        // Detect auth errors (403 / expired credentials) and surface to user
+        const isAuthError = error.message && (
+            error.message.includes('403') ||
+            error.message.includes('401') ||
+            error.message.includes('ExpiredToken') ||
+            error.message.includes('InvalidClientTokenId') ||
+            error.message.includes('AccessDenied')
+        );
+        if (isAuthError) {
+            throw error; // Bubble up so loadAllMachineExecutions can show the error
+        }
 
         // On error, fall back to cached data if available
         if (!machineExecutions.has(machineArn)) {
