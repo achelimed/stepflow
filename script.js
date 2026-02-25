@@ -2701,11 +2701,8 @@ function collectRangeData(fromDate, toDate) {
     const filteredMachines = [];
     const stats = { SUCCEEDED: 0, FAILED: 0, RUNNING: 0, TIMED_OUT: 0, ABORTED: 0 };
 
-    // Normalize dates for comparison (start of from day, end of to day)
     const fromStart = new Date(fromDate);
-    fromStart.setHours(0, 0, 0, 0);
     const toEnd = new Date(toDate);
-    toEnd.setHours(23, 59, 59, 999);
 
     allMachines.forEach(machine => {
         const executions = machineExecutions.get(machine.stateMachineArn) || [];
@@ -2857,6 +2854,15 @@ function generateEmailHTML() {
     return html;
 }
 
+function toDatetimeLocalStr(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    const h = String(date.getHours()).padStart(2, '0');
+    const min = String(date.getMinutes()).padStart(2, '0');
+    return `${y}-${m}-${d}T${h}:${min}`;
+}
+
 window.openShareModal = function() {
     const modal = document.getElementById('shareModal');
     const preview = document.getElementById('sharePreview');
@@ -2869,13 +2875,13 @@ window.openShareModal = function() {
 
     // Initialize date range to today
     const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
-    dateFromInput.value = todayStr;
-    dateToInput.value = todayStr;
-    
-    // Set max date to today
-    dateFromInput.max = todayStr;
-    dateToInput.max = todayStr;
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0);
+    const todayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59);
+    dateFromInput.value = toDatetimeLocalStr(todayStart);
+    dateToInput.value = toDatetimeLocalStr(todayEnd);
+
+    // Set max date to today end of day
+    dateToInput.max = toDatetimeLocalStr(todayEnd);
 
     // Mark "Today" button as active
     setShareRangeActive('today');
@@ -2926,8 +2932,10 @@ window.setShareRange = function(rangeType) {
             break;
     }
     
-    dateFromInput.value = fromDate.toISOString().split('T')[0];
-    dateToInput.value = toDate.toISOString().split('T')[0];
+    fromDate.setHours(0, 0, 0, 0);
+    toDate.setHours(23, 59, 0, 0);
+    dateFromInput.value = toDatetimeLocalStr(fromDate);
+    dateToInput.value = toDatetimeLocalStr(toDate);
     
     setShareRangeActive(rangeType);
     updateSharePreview();
@@ -2949,8 +2957,8 @@ function getShareDateRange() {
     const dateFromInput = document.getElementById('shareDateFrom');
     const dateToInput = document.getElementById('shareDateTo');
     
-    const fromDate = dateFromInput?.value ? new Date(dateFromInput.value + 'T00:00:00') : new Date();
-    const toDate = dateToInput?.value ? new Date(dateToInput.value + 'T23:59:59') : new Date();
+    const fromDate = dateFromInput?.value ? new Date(dateFromInput.value) : new Date();
+    const toDate = dateToInput?.value ? new Date(dateToInput.value) : new Date();
     
     return { fromDate, toDate };
 }
