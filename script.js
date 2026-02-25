@@ -2320,57 +2320,17 @@ function createCalendarView(executions) {
         return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
     }
 
-    // === Separate multi-day vs single-day ===
-    const multiDayItems = [];
+    // === Place each execution as a dot on its start day ===
     const singleDayPerCol = days.map(() => []);
 
     executions.forEach(exec => {
         const sd = new Date(exec.startDate);
         const startIdx = getDayIndex(sd);
         if (startIdx < 0 || startIdx >= days.length) return;
-
-        const endDate = exec.stopDate ? new Date(exec.stopDate) : new Date();
-        let endIdx = getDayIndex(endDate);
-        endIdx = Math.min(days.length - 1, Math.max(startIdx, endIdx >= 0 ? endIdx : days.length - 1));
-
-        const sdDay = new Date(sd); sdDay.setHours(0, 0, 0, 0);
-        const edDay = new Date(endDate); edDay.setHours(0, 0, 0, 0);
-        const isMultiDay = sdDay.getTime() !== edDay.getTime();
-
-        if (isMultiDay) {
-            multiDayItems.push({ exec, startIdx, endIdx });
-        } else {
-            singleDayPerCol[startIdx].push(exec);
-        }
+        singleDayPerCol[startIdx].push(exec);
     });
 
-    // === Multi-day: sort by start time desc, greedy row packing ===
-    multiDayItems.sort((a, b) => timeOfDay(b.exec.startDate) - timeOfDay(a.exec.startDate));
-
-    const connectorRows = []; // each row = list of {startIdx, endIdx}
-    const connectorPlacements = []; // {exec, startIdx, endIdx, rowIndex}
-
-    multiDayItems.forEach(item => {
-        const { startIdx, endIdx } = item;
-        let placed = false;
-        for (let r = 0; r < connectorRows.length; r++) {
-            const overlaps = connectorRows[r].some(b => !(endIdx < b.startIdx || startIdx > b.endIdx));
-            if (!overlaps) {
-                connectorRows[r].push({ startIdx, endIdx });
-                connectorPlacements.push({ ...item, rowIndex: r });
-                placed = true;
-                break;
-            }
-        }
-        if (!placed) {
-            connectorRows.push([{ startIdx, endIdx }]);
-            connectorPlacements.push({ ...item, rowIndex: connectorRows.length - 1 });
-        }
-    });
-
-    const numConnRows = connectorRows.length;
-
-    // === Single-day: sort by time desc per column, cap at 3 ===
+    // === Sort by time desc per column, cap at 3 ===
     const maxDotsPerDay = 3;
     singleDayPerCol.forEach(arr => {
         arr.sort((a, b) => timeOfDay(b.startDate) - timeOfDay(a.startDate));
@@ -2383,20 +2343,16 @@ function createCalendarView(executions) {
     visibleDots.forEach(arr => { maxVisDots = Math.max(maxVisDots, arr.length || 1); });
 
     // === Grid layout ===
-    // Row 1:                         labels
-    // Rows 2 .. 1+numConnRows:       connector rows (newest time at top)
-    // Rows 2+numConnRows .. 1+numConnRows+maxVisDots: dot rows (bottom-aligned)
-    // Row 2+numConnRows+maxVisDots:   count badges
+    // Row 1:                  labels
+    // Rows 2 .. 1+maxVisDots: dot rows (bottom-aligned)
+    // Row 2+maxVisDots:       count badges
 
-    const dotRowStart = 2 + numConnRows;
-    const totalRows = 2 + numConnRows + maxVisDots;
+    const dotRowStart = 2;
+    const totalRows = 2 + maxVisDots;
 
-    // Define explicit grid template rows with minimum heights to prevent row collapse
-    // Row 1 = labels, connector rows, dot rows (each 24px min), count badge row
     const rowTemplate = [
         'auto', // labels row
-        ...Array(numConnRows).fill('minmax(24px, auto)'), // connector rows
-        ...Array(maxVisDots).fill('minmax(24px, auto)'), // dot rows - fixed height
+        ...Array(maxVisDots).fill('minmax(24px, auto)'), // dot rows
         'auto' // count badges
     ].join(' ');
     container.style.gridTemplateRows = rowTemplate;
@@ -2428,68 +2384,27 @@ function createCalendarView(executions) {
         container.appendChild(zone);
     });
 
-    // --- Track which columns have a connector passing through ---
-    const colHasConnector = new Set();
-
-    // --- Place multi-day connectors ---
-    connectorPlacements.forEach(({ exec, startIdx, endIdx, rowIndex }) => {
-        const gridRow = 2 + rowIndex;
-
-        const duration = (exec.stopDate ? new Date(exec.stopDate) : new Date()) - new Date(exec.startDate);
-        const cName = cleanMachineName(exec.name);
-        const tooltip = `${cName}\nStarted: ${new Date(exec.startDate).toLocaleString()}\nEnded: ${exec.stopDate ? new Date(exec.stopDate).toLocaleString() : 'Running...'}\nDuration: ${formatDuration(duration)}\n${exec.status}`;
-
-        const conn = document.createElement('div');
-        conn.className = `exec-connector ${exec.status}`;
-        conn.style.gridColumn = `${startIdx + 1} / ${endIdx + 2}`;
-        conn.style.gridRow = `${gridRow}`;
-        conn.title = tooltip;
-        conn.onclick = (e) => { e.stopPropagation(); openDetailModal(exec); };
-        conn.innerHTML = `
-            <span class="connector-dot-start ${exec.status}">⚡</span>
-            <span class="connector-line ${exec.status}"></span>
-            <span class="connector-dot-end ${exec.status}">${getStatusIcon(exec.status)}</span>
-        `;
-        container.appendChild(conn);
-
-        for (let c = startIdx; c <= endIdx; c++) {
-            colHasConnector.add(c);
-        }
-    });
-
-    // --- Place single-day dots (bottom-aligned) ---
+    // --- Place dots (bottom-aligned) ---
     days.forEach((day, di) => {
         const dots = visibleDots[di];
         const numDots = dots.length;
 
         if (numDots === 0) {
-            // Only show empty dot if no connector passes through
-            if (!colHasConnector.has(di)) {
-                const gridRow = dotRowStart + maxVisDots - 1;
-                const dot = document.createElement('div');
-                dot.className = 'exec-dot empty';
-                dot.style.gridColumn = `${di + 1}`;
-                dot.style.gridRow = `${gridRow}`;
-                dot.title = day.toLocaleDateString() + '\nNo executions';
-                container.appendChild(dot);
-                
-                // Add placeholders for rows above
-                for (let p = 0; p < maxVisDots - 1; p++) {
-                    const placeholder = document.createElement('div');
-                    placeholder.className = 'grid-placeholder';
-                    placeholder.style.gridColumn = `${di + 1}`;
-                    placeholder.style.gridRow = `${dotRowStart + p}`;
-                    container.appendChild(placeholder);
-                }
-            } else {
-                // Connector passes through - add placeholders for all dot rows
-                for (let p = 0; p < maxVisDots; p++) {
-                    const placeholder = document.createElement('div');
-                    placeholder.className = 'grid-placeholder';
-                    placeholder.style.gridColumn = `${di + 1}`;
-                    placeholder.style.gridRow = `${dotRowStart + p}`;
-                    container.appendChild(placeholder);
-                }
+            const gridRow = dotRowStart + maxVisDots - 1;
+            const dot = document.createElement('div');
+            dot.className = 'exec-dot empty';
+            dot.style.gridColumn = `${di + 1}`;
+            dot.style.gridRow = `${gridRow}`;
+            dot.title = day.toLocaleDateString() + '\nNo executions';
+            container.appendChild(dot);
+
+            // Add placeholders for rows above
+            for (let p = 0; p < maxVisDots - 1; p++) {
+                const placeholder = document.createElement('div');
+                placeholder.className = 'grid-placeholder';
+                placeholder.style.gridColumn = `${di + 1}`;
+                placeholder.style.gridRow = `${dotRowStart + p}`;
+                container.appendChild(placeholder);
             }
         } else {
             // Bottom-align: newest at top, oldest at bottom

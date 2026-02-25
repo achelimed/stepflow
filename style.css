@@ -1115,7 +1115,7 @@ body {
     border-radius: 2px;
 }
 
-/* Calendar Grid (CSS Grid for multi-day connector support) */
+/* Calendar Grid (CSS Grid) */
 .calendar-grid {
     display: grid;
     gap: 4px;
@@ -1144,7 +1144,6 @@ body {
 /* All content items above hover zones */
 .calendar-grid > .day-label,
 .calendar-grid > .exec-dot,
-.calendar-grid > .exec-connector,
 .calendar-grid > .exec-count {
     z-index: 1;
     position: relative;
@@ -1294,90 +1293,6 @@ body {
     line-height: 1;
     margin: 0;
 }
-
-/* ===== Multi-day connector: [○] -------- [✅] ===== */
-/* Single flex container spanning grid columns.
-   Line is flex:1 so it fills ONLY between the two dots. */
-
-.exec-connector {
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    padding: 2px 6px;
-    align-self: center;
-    justify-self: stretch;
-    transition: opacity 0.15s;
-}
-
-.exec-connector:hover {
-    opacity: 0.75;
-}
-
-/* Start dot: outline square with ⚡ icon */
-.connector-dot-start {
-    width: 20px;
-    height: 20px;
-    min-width: 20px;
-    border-radius: 4px;
-    background: transparent;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    line-height: 1;
-}
-
-.connector-dot-start.SUCCEEDED { border: 2px solid var(--color-success); color: var(--color-success); }
-.connector-dot-start.FAILED { border: 2px solid var(--color-danger); color: var(--color-danger); }
-.connector-dot-start.RUNNING {
-    border: 2px solid var(--color-running);
-    color: var(--color-running);
-    animation: runningFade 2s ease-in-out infinite;
-}
-.connector-dot-start.TIMED_OUT { border: 2px solid var(--color-warning); color: var(--color-warning); }
-.connector-dot-start.ABORTED { border: 2px solid var(--color-neutral); color: var(--color-neutral); }
-
-/* Dashed line: fills space between dots */
-.connector-line {
-    flex: 1;
-    height: 0;
-    min-width: 4px;
-    margin: 0 4px;
-}
-
-.connector-line.SUCCEEDED { border-top: 2px dashed var(--color-success); }
-.connector-line.FAILED { border-top: 2px dashed var(--color-danger); }
-.connector-line.RUNNING {
-    border-top: 2px dashed var(--color-running);
-    animation: runningFade 2s ease-in-out infinite;
-}
-.connector-line.TIMED_OUT { border-top: 2px dashed var(--color-warning); }
-.connector-line.ABORTED { border-top: 2px dashed var(--color-neutral); }
-
-/* End dot: filled square with icon */
-.connector-dot-end {
-    width: 20px;
-    height: 20px;
-    min-width: 20px;
-    border-radius: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    font-weight: 600;
-    color: white;
-    flex-shrink: 0;
-}
-
-.connector-dot-end.SUCCEEDED { background: var(--color-success); }
-.connector-dot-end.FAILED { background: var(--color-danger); }
-.connector-dot-end.RUNNING {
-    background: var(--color-running);
-    animation: runningFade 2s ease-in-out infinite;
-}
-.connector-dot-end.TIMED_OUT { background: var(--color-warning); }
-.connector-dot-end.ABORTED { background: var(--color-neutral); }
 
 /* Detail Panel */
 .detail-panel {
