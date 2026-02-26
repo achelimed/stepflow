@@ -102,9 +102,9 @@
 
 <!-- Configuration Modal -->
 <div id="configModal" class="modal">
-    <div class="modal-content">
+    <div class="modal-content modal-config">
         <div class="modal-header">
-            <h2>AWS Configuration</h2>
+            <h2>Configuration</h2>
             <div class="modal-header-actions">
                 <input type="file" id="importFile" accept=".json" onchange="importConfiguration(event)" style="display: none;">
                 <button class="btn-icon" onclick="document.getElementById('importFile').click()" title="Import profiles, favorites, and lists from JSON file">
@@ -116,125 +116,151 @@
                 <button class="close-modal" onclick="closeConfigModal()">&times;</button>
             </div>
         </div>
-        <div class="modal-body">
-            <div class="config-panel">
-                <div class="config-section-title">Profile Settings</div>
-                <div class="config-row">
-                    <div class="config-group">
-                        <label for="profileNameInput">Profile Name</label>
-                        <input type="text" id="profileNameInput" placeholder="Production, Staging, Dev...">
+        <div class="modal-body config-modal-body">
+            <!-- Sidebar: profile list -->
+            <div class="config-sidebar">
+                <div class="sidebar-title">PROFILES</div>
+                <div class="sidebar-profile-list" id="sidebarProfileList"></div>
+                <button class="sidebar-add-btn" onclick="openConfigModal(true)">+ Add Profile</button>
+            </div>
+            <!-- Main content: form -->
+            <div class="config-main">
+                <div id="configError" class="error config-error"></div>
+                <div class="config-tabs">
+                    <button class="config-tab active" data-tab="general" onclick="switchConfigTab('general')">General</button>
+                    <button class="config-tab" data-tab="display" onclick="switchConfigTab('display')">Display</button>
+                    <button class="config-tab" data-tab="security" onclick="switchConfigTab('security')">Security</button>
+                </div>
+                <div class="config-tab-body">
+                    <div class="config-panel config-tab-panel active" id="configTabGeneral">
+                        <div class="config-section-title">Profile Settings</div>
+                        <div class="config-row">
+                            <div class="config-group">
+                                <label for="profileNameInput">Profile Name</label>
+                                <input type="text" id="profileNameInput" placeholder="Production, Staging, Dev...">
+                            </div>
+                            <div class="config-group">
+                                <label>Profile Color</label>
+                                <div class="color-picker" id="colorPicker">
+                                    <div class="color-option" data-color="#0ea5e9" style="background: #0ea5e9"></div>
+                                    <div class="color-option" data-color="#10b981" style="background: #10b981"></div>
+                                    <div class="color-option" data-color="#f59e0b" style="background: #f59e0b"></div>
+                                    <div class="color-option" data-color="#ef4444" style="background: #ef4444"></div>
+                                    <div class="color-option" data-color="#8b5cf6" style="background: #8b5cf6"></div>
+                                    <div class="color-option" data-color="#ec4899" style="background: #ec4899"></div>
+                                    <div class="color-option" data-color="#6366f1" style="background: #6366f1"></div>
+                                    <div class="color-option" data-color="#14b8a6" style="background: #14b8a6"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="config-section-title">AWS Credentials</div>
+                        <div class="config-row">
+                            <div class="config-group">
+                                <label for="accessKeyId">Access Key ID</label>
+                                <input type="text" id="accessKeyId" placeholder="AKIAIOSFODNN7EXAMPLE">
+                            </div>
+                            <div class="config-group">
+                                <label for="secretAccessKey">Secret Access Key</label>
+                                <input type="password" id="secretAccessKey" placeholder="wJalrXUtnFEMI/K7MDENG...">
+                            </div>
+                        </div>
+                        <div class="config-row">
+                            <div class="config-group">
+                                <label for="sessionToken">Session Token (optional)</label>
+                                <input type="password" id="sessionToken" placeholder="FwoGZXIvYXdzEBYaD...">
+                            </div>
+                            <div class="config-group">
+                                <label for="roleArn">Role ARN (optional)</label>
+                                <input type="text" id="roleArn" placeholder="arn:aws:iam::123:role/MyRole">
+                            </div>
+                        </div>
+                        <div class="config-row">
+                            <div class="config-group">
+                                <label for="region">AWS Region</label>
+                                <input type="text" id="region" placeholder="eu-west-3" value="eu-west-3">
+                            </div>
+                        </div>
                     </div>
-                    <div class="config-group">
-                        <label>Profile Color</label>
-                        <div class="color-picker" id="colorPicker">
-                            <div class="color-option" data-color="#0ea5e9" style="background: #0ea5e9"></div>
-                            <div class="color-option" data-color="#10b981" style="background: #10b981"></div>
-                            <div class="color-option" data-color="#f59e0b" style="background: #f59e0b"></div>
-                            <div class="color-option" data-color="#ef4444" style="background: #ef4444"></div>
-                            <div class="color-option" data-color="#8b5cf6" style="background: #8b5cf6"></div>
-                            <div class="color-option" data-color="#ec4899" style="background: #ec4899"></div>
-                            <div class="color-option" data-color="#6366f1" style="background: #6366f1"></div>
-                            <div class="color-option" data-color="#14b8a6" style="background: #14b8a6"></div>
+                    <div class="config-panel config-tab-panel" id="configTabDisplay">
+                        <div class="config-section-title">Refresh & API</div>
+                        <div class="config-row">
+                            <div class="config-group">
+                                <label for="autoRefresh">Auto-refresh (seconds)</label>
+                                <input type="number" id="autoRefresh" value="60" min="30" max="300">
+                            </div>
+                            <div class="config-group">
+                                <label for="batchSize">API Batch Size</label>
+                                <input type="number" id="batchSize" value="2" min="1" max="5">
+                                <div class="config-hint">Number of parallel API calls (lower = slower but avoids throttling)</div>
+                            </div>
+                        </div>
+                        <div class="config-row">
+                            <div class="config-group">
+                                <label for="batchDelay">Batch Delay (ms)</label>
+                                <input type="number" id="batchDelay" value="500" min="100" max="2000" step="100">
+                                <div class="config-hint">Delay between batches to avoid AWS rate limits</div>
+                            </div>
+                            <div class="config-group">
+                                <label for="debugMode">Debug Mode</label>
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="debugMode">
+                                    <span class="toggle-slider"></span>
+                                    <span class="toggle-label">Enable console logs</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="config-section-title">Name Cleanup</div>
+                        <div class="config-group">
+                            <label for="prefixesToRemove">Prefixes to remove (comma-separated)</label>
+                            <input type="text" id="prefixesToRemove" placeholder="prod-, dev-, staging-">
+                            <div class="config-hint">Prefixes will be removed from State Machine names</div>
+                        </div>
+                        <div class="config-group">
+                            <label for="suffixesToRemove">Suffixes to remove (comma-separated)</label>
+                            <input type="text" id="suffixesToRemove" placeholder="-prod, -dev, -staging">
+                            <div class="config-hint">Suffixes will be removed from State Machine names</div>
+                        </div>
+                    </div>
+                    <div class="config-panel config-tab-panel" id="configTabSecurity">
+                        <div class="config-section-title">Vault Encryption</div>
+                        <div id="securityDisabled" class="security-card">
+                            <div class="security-card-header">
+                                <div class="security-card-icon">🔓</div>
+                                <div class="security-card-title">Vault Encryption</div>
+                                <span class="security-badge badge-disabled">Disabled</span>
+                            </div>
+                            <div class="security-card-desc">Credentials stored in plain text in localStorage</div>
+                            <div class="security-card-actions">
+                                <button class="btn-primary" onclick="handleEnableEncryption()">Enable Encryption</button>
+                            </div>
+                        </div>
+                        <div id="securityEnabled" class="security-card security-card-enabled" style="display: none;">
+                            <div class="security-card-header">
+                                <div class="security-card-icon">🔐</div>
+                                <div class="security-card-title">Vault Encryption</div>
+                                <span class="security-badge badge-enabled">Enabled</span>
+                            </div>
+                            <div class="security-card-desc">Credentials encrypted with AES-256-GCM</div>
+                            <div class="security-card-row">
+                                <div class="config-group">
+                                    <label for="autoLockMinutes">Auto-lock timeout (minutes)</label>
+                                    <input type="number" id="autoLockMinutes" value="30" min="0" max="120" step="1">
+                                    <div class="config-hint">0 to disable auto-lock</div>
+                                </div>
+                            </div>
+                            <div class="security-card-actions">
+                                <button class="btn-secondary" onclick="handleChangePassword()">Change Password</button>
+                                <button class="btn-danger-outline" onclick="handleDisableEncryption()">Disable</button>
+                            </div>
                         </div>
                     </div>
                 </div>
-
-                <div class="config-section-title">AWS Credentials</div>
-                <div class="config-row">
-                    <div class="config-group">
-                        <label for="accessKeyId">Access Key ID</label>
-                        <input type="text" id="accessKeyId" placeholder="AKIAIOSFODNN7EXAMPLE">
-                    </div>
-                    <div class="config-group">
-                        <label for="secretAccessKey">Secret Access Key</label>
-                        <input type="password" id="secretAccessKey" placeholder="wJalrXUtnFEMI/K7MDENG...">
-                    </div>
-                </div>
-                <div class="config-row">
-                    <div class="config-group">
-                        <label for="sessionToken">Session Token (optional)</label>
-                        <input type="password" id="sessionToken" placeholder="FwoGZXIvYXdzEBYaD...">
-                    </div>
-                    <div class="config-group">
-                        <label for="roleArn">Role ARN (optional)</label>
-                        <input type="text" id="roleArn" placeholder="arn:aws:iam::123:role/MyRole">
-                    </div>
-                </div>
-                <div class="config-row">
-                    <div class="config-group">
-                        <label for="region">AWS Region</label>
-                        <input type="text" id="region" placeholder="eu-west-3" value="eu-west-3">
-                    </div>
-                </div>
-
-                <div class="config-section-title">Display Settings</div>
-                <div class="config-row">
-                    <div class="config-group">
-                        <label for="autoRefresh">Auto-refresh (seconds)</label>
-                        <input type="number" id="autoRefresh" value="60" min="30" max="300">
-                    </div>
-                    <div class="config-group">
-                        <label for="batchSize">API Batch Size</label>
-                        <input type="number" id="batchSize" value="2" min="1" max="5">
-                        <div class="config-hint">Number of parallel API calls (lower = slower but avoids throttling)</div>
-                    </div>
-                </div>
-                <div class="config-row">
-                    <div class="config-group">
-                        <label for="batchDelay">Batch Delay (ms)</label>
-                        <input type="number" id="batchDelay" value="500" min="100" max="2000" step="100">
-                        <div class="config-hint">Delay between batches to avoid AWS rate limits</div>
-                    </div>
-                    <div class="config-group">
-                        <label for="autoLockMinutes">Auto-lock (minutes)</label>
-                        <input type="number" id="autoLockMinutes" value="30" min="0" max="120" step="1">
-                        <div class="config-hint">0 to disable auto-lock</div>
-                    </div>
-                    <div class="config-group">
-                        <label for="debugMode">Debug Mode</label>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="debugMode">
-                            <span class="toggle-slider"></span>
-                            <span class="toggle-label">Enable console logs</span>
-                        </label>
-                    </div>
-                </div>
-                <div class="config-group">
-                    <label for="prefixesToRemove">Prefixes to remove (comma-separated)</label>
-                    <input type="text" id="prefixesToRemove" placeholder="prod-, dev-, staging-">
-                    <div class="config-hint">Prefixes will be removed from State Machine names</div>
-                </div>
-                <div class="config-group">
-                    <label for="suffixesToRemove">Suffixes to remove (comma-separated)</label>
-                    <input type="text" id="suffixesToRemove" placeholder="-prod, -dev, -staging">
-                    <div class="config-hint">Suffixes will be removed from State Machine names</div>
-                </div>
-
-                <div class="config-section-title">Security</div>
-                <div id="securityDisabled" class="security-block">
-                    <div class="security-info">
-                        <span class="security-status">🔓 Encryption disabled</span>
-                        <span class="config-hint">Credentials stored in plain text in localStorage</span>
-                    </div>
-                    <div class="security-actions">
-                        <button class="btn-primary" onclick="handleEnableEncryption()">🔐 Enable Encryption</button>
-                    </div>
-                </div>
-                <div id="securityEnabled" class="security-block" style="display: none;">
-                    <div class="security-info">
-                        <span class="security-status">🔐 Encryption enabled</span>
-                        <span class="config-hint">Credentials encrypted with AES-256-GCM</span>
-                    </div>
-                    <div class="security-actions">
-                        <button class="btn-secondary" onclick="handleChangePassword()">🔑 Change Password</button>
-                        <button class="btn-danger-outline" onclick="handleDisableEncryption()">Disable Encryption</button>
-                    </div>
-                </div>
-
                 <div class="config-actions">
-                    <button class="btn-danger" id="deleteProfileBtn" onclick="deleteCurrentProfile()" style="margin-right: auto; display: none;">🗑️ Delete Profile</button>
+                    <button class="btn-danger" id="deleteProfileBtn" onclick="deleteCurrentProfile()" style="margin-right: auto; display: none;">Delete Profile</button>
                     <button class="btn-secondary" onclick="closeConfigModal()">Cancel</button>
-                    <button class="btn-primary" onclick="saveProfile()">💾 Save Profile</button>
+                    <button class="btn-primary" onclick="saveProfile()">Save Profile</button>
                 </div>
             </div>
         </div>
@@ -279,6 +305,25 @@
                     <button class="quick-range-btn" onclick="setShareRange('week')">Last 7 days</button>
                     <button class="quick-range-btn" onclick="setShareRange('month')">Last 30 days</button>
                 </div>
+
+                <!-- Context badge -->
+                <div class="share-context-badge" id="shareContextBadge"></div>
+
+                <!-- Status filters -->
+                <div class="share-controls-row">
+                    <div class="share-status-filters" id="shareStatusFilters">
+                        <button class="share-status-toggle" data-status="SUCCEEDED" onclick="toggleShareStatus('SUCCEEDED')"><span class="status-dot" style="background:#10b981"></span>Succeeded</button>
+                        <button class="share-status-toggle" data-status="FAILED" onclick="toggleShareStatus('FAILED')"><span class="status-dot" style="background:#ef4444"></span>Failed</button>
+                        <button class="share-status-toggle" data-status="RUNNING" onclick="toggleShareStatus('RUNNING')"><span class="status-dot" style="background:#3b82f6"></span>Running</button>
+                        <button class="share-status-toggle" data-status="TIMED_OUT" onclick="toggleShareStatus('TIMED_OUT')"><span class="status-dot" style="background:#f59e0b"></span>Timed Out</button>
+                        <button class="share-status-toggle" data-status="ABORTED" onclick="toggleShareStatus('ABORTED')"><span class="status-dot" style="background:#6b7280"></span>Aborted</button>
+                    </div>
+                    <div class="share-sort-btns">
+                        <button class="quick-range-btn active" id="sortChronoBtn" onclick="setShareSort('chronological')">Chronological</button>
+                        <button class="quick-range-btn" id="sortAlphaBtn" onclick="setShareSort('alphabetical')">Alphabetical</button>
+                    </div>
+                </div>
+
                 <div class="config-group">
                     <label for="shareRecipient">Recipient (saved for next time)</label>
                     <input type="email" id="shareRecipient" placeholder="team@company.com">

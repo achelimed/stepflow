@@ -4,16 +4,30 @@ A modern, zero-backend dashboard for monitoring AWS Step Function's State Machin
 
 Stepflow runs entirely in your browser. No server, no backend, no SDK — just open `index.html` and connect to your AWS account.
 
+<div align="center">
+
+| Dashboard (Light) | Dashboard (Dark) + Execution Details |
+|:-:|:-:|
+| <img src="screenshots/dashboard-light.png" width="400"/> | <img src="screenshots/dashboard-dark-with-exec-details.png" width="400"/> |
+
+| Configuration | Share Report | Vault Lock Screen |
+|:-:|:-:|:-:|
+| <img src="screenshots/config-modal.png" width="260"/> | <img src="screenshots/share-report.png" width="260"/> | <img src="screenshots/vault-screen-lock.png" width="260"/> |
+
+</div>
+
 ## Features
 
 - **Multi-profile support** — manage multiple AWS accounts with color-coded profiles
 - **Real-time monitoring** — track executions with auto-refresh (RUNNING, SUCCEEDED, FAILED, TIMED_OUT, ABORTED)
-- **Execution history** — browse up to 30 days of execution data with date range filters
+- **Calendar timeline** — visual execution history up to 30 days with interactive dot grid
+- **Execution details** — expandable panels with status filters, duration bars, and proportional scale
 - **Duration charts** — interactive canvas-rendered charts for execution duration analysis
-- **Encrypted vault** — optional AES-256-GCM encryption for credentials (PBKDF2, 600K iterations)
-- **Favorites & lists** — organize state machines with stars and custom groupings
+- **Encrypted vault** — optional AES-256-GCM encryption for credentials (PBKDF2, 600K iterations) with configurable auto-lock
+- **Favorites & lists** — organize state machines with stars and renamable custom lists
+- **Smart search** — filter machines by name across all views (favorites, lists, all)
 - **Notifications** — browser alerts when executions complete or fail
-- **Reports** — generate email-ready execution summaries with one click
+- **Share reports** — generate email-ready reports filtered by current view, status, date range, with chronological timeline or alphabetical grouping
 - **Dark/Light theme** — full theme support
 - **Import/Export** — backup and restore your configuration as JSON
 - **Zero dependencies** — no npm packages, no build step, no framework
