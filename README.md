@@ -31,8 +31,15 @@ Stepflow runs entirely in your browser. No server, no backend, no SDK — just o
 - **Dark/Light theme** — full theme support
 - **Import/Export** — backup and restore your configuration as JSON
 - **Zero dependencies** — no npm packages, no build step, no framework
+- **Single-file release** — `stepflow.html` with all CSS/JS inlined and minified, ready to use anywhere
 
 ## Quick start
+
+**Option A — Use the single-file release (recommended)**
+
+Download `stepflow.html` from the [latest release](https://github.com/achelimed/stepflow/releases/latest) and open it in your browser. That's it.
+
+**Option B — Clone the repository**
 
 ```bash
 git clone https://github.com/achelimed/stepflow.git
@@ -96,6 +103,18 @@ Stepflow requires a modern browser with support for:
 - Notification API
 
 Tested on Chrome, Firefox, Safari, and Edge (latest versions) and even IE6 (just kidding 🙃)
+
+## Building from source
+
+To produce the single-file `stepflow.html` locally:
+
+```bash
+npm install --no-save terser clean-css
+node scripts/build.mjs
+# → dist/stepflow.html
+```
+
+A GitHub Actions workflow automatically builds and attaches `stepflow.html` to every release when a `v*` tag is pushed.
 
 ## Contributing
 
