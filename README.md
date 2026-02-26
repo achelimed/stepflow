@@ -1,4 +1,4 @@
-# Stepflow
+# <img src="favicon.svg" width="32" height="32" alt="logo"> Stepflow
 
 A modern, zero-backend dashboard for monitoring AWS Step Function's State Machines.
 
