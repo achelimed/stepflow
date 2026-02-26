@@ -26,6 +26,7 @@ let isInitialLoad = true; // Track if this is the first load (show loading spinn
 let debugMode = false; // Console logging
 let refreshAbortController = null; // AbortController to cancel ongoing refresh
 let isRefreshing = false; // Track if a refresh is in progress
+let refreshAuthErrors = []; // Collect per-machine auth errors during refresh
 
 // Execution cache (localStorage persistence)
 let executionCache = new Map(); // machineArn -> [completed executions]
@@ -42,6 +43,10 @@ let customLists = {}; // { listName: [machineArn1, machineArn2, ...] }
 let machineLists = {}; // { machineArn: [listName1, listName2, ...] }
 let currentListFilter = null;
 let openMenuArn = null;
+
+// Share report filters
+let shareStatusFilter = new Set(['SUCCEEDED', 'FAILED', 'RUNNING', 'TIMED_OUT', 'ABORTED']);
+let shareSortMode = 'chronological';
 
 // ===================================
 // Debug Logging
@@ -169,20 +174,10 @@ function clearOldCaches() {
 }
 
 // Check if a machine needs API refresh
-function machineNeedsRefresh(machineArn) {
-    const execs = machineExecutions.get(machineArn);
-
-    // No data at all → needs refresh
-    if (!execs || execs.length === 0) return true;
-
-    // Has RUNNING executions → needs refresh
-    if (execs.some(e => e.status === 'RUNNING')) return true;
-
-    // Has executions from today → might have new ones
-    const today = new Date().toDateString();
-    if (execs.some(e => new Date(e.startDate).toDateString() === today)) return true;
-
-    return false;
+function machineNeedsRefresh() {
+    // Always refresh: we can't know from cached data alone whether
+    // new executions have started on the AWS side since last fetch.
+    return true;
 }
 
 // ===================================
@@ -666,13 +661,15 @@ function renderListsFilter() {
         const count = customLists[listName].length;
         const btn = document.createElement('button');
         btn.className = `list-filter-btn ${currentListFilter === listName ? 'active' : ''}`;
-        btn.innerHTML = `${listName} <span class="list-count">(${count})</span><span class="delete-list" title="Delete list">✕</span>`;
+        btn.innerHTML = `${listName} <span class="list-count">(${count})</span><span class="rename-list" title="Rename list">✎</span><span class="delete-list" title="Delete list">✕</span>`;
 
         btn.onclick = (e) => {
-            // Check if delete button was clicked
             if (e.target.classList.contains('delete-list')) {
                 e.stopPropagation();
                 deleteList(listName);
+            } else if (e.target.classList.contains('rename-list')) {
+                e.stopPropagation();
+                renameList(listName);
             } else {
                 filterByList(listName);
             }
@@ -701,6 +698,37 @@ function deleteList(listName) {
     // If we were filtering by this list, reset filter
     if (currentListFilter === listName) {
         currentListFilter = null;
+    }
+
+    saveCustomLists();
+    renderListsFilter();
+    filterMachines();
+}
+
+function renameList(oldName) {
+    const newName = prompt(`Rename list "${oldName}" to:`, oldName);
+    if (!newName || !newName.trim() || newName.trim() === oldName) return;
+
+    const trimmed = newName.trim();
+    if (customLists[trimmed]) {
+        alert(`A list named "${trimmed}" already exists.`);
+        return;
+    }
+
+    // Move list data to new name
+    customLists[trimmed] = customLists[oldName];
+    delete customLists[oldName];
+
+    // Update machineLists reverse index
+    customLists[trimmed].forEach(arn => {
+        if (machineLists[arn]) {
+            machineLists[arn] = machineLists[arn].map(l => l === oldName ? trimmed : l);
+        }
+    });
+
+    // Update current filter if active
+    if (currentListFilter === oldName) {
+        currentListFilter = trimmed;
     }
 
     saveCustomLists();
@@ -1068,17 +1096,75 @@ function switchProfile(profileId) {
 // Modal Functions - FIXED (single definition)
 // ===================================
 
+// Render the sidebar profile list inside the config modal
+function renderConfigSidebar() {
+    const container = document.getElementById('sidebarProfileList');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const isVaultEnabled = typeof hasVault === 'function' && hasVault();
+
+    profiles.forEach(profile => {
+        const item = document.createElement('div');
+        item.className = 'sidebar-profile-item' + (profile.id === editingProfileId ? ' active' : '');
+        item.onclick = () => selectConfigProfile(profile.id);
+        item.innerHTML = `
+            <span class="profile-dot" style="background: ${profile.color}"></span>
+            <div class="sidebar-profile-info">
+                <div class="sidebar-profile-name">${profile.name}</div>
+                <div class="sidebar-profile-region">${profile.region || 'eu-west-3'}</div>
+            </div>
+            ${isVaultEnabled ? '<span class="sidebar-lock-icon">🔐</span>' : ''}
+        `;
+        container.appendChild(item);
+    });
+
+    // Show "New Profile" entry when creating a new profile
+    if (editingProfileId === null) {
+        const item = document.createElement('div');
+        item.className = 'sidebar-profile-item active';
+        item.innerHTML = `
+            <span class="profile-dot" style="background: ${selectedProfileColor}"></span>
+            <div class="sidebar-profile-info">
+                <div class="sidebar-profile-name" style="font-style: italic; opacity: 0.7">New Profile</div>
+            </div>
+        `;
+        container.appendChild(item);
+    }
+}
+
+// Select a profile from the sidebar and load it into the form
+window.selectConfigProfile = function(profileId) {
+    const profile = profiles.find(p => p.id === profileId);
+    if (!profile) return;
+
+    editingProfileId = profileId;
+
+    const deleteBtn = document.getElementById('deleteProfileBtn');
+    deleteBtn.style.display = profiles.length > 1 ? 'block' : 'none';
+
+    // Load profile data into form
+    document.getElementById('profileNameInput').value = profile.name;
+    selectedProfileColor = profile.color;
+    updateColorSelection();
+    applyProfile(profile);
+
+    // Sync debug mode checkbox
+    document.getElementById('debugMode').checked = debugMode;
+
+    // Update sidebar active state
+    renderConfigSidebar();
+};
+
 window.openConfigModal = function(isNew = false) {
     closeProfileMenu();
 
     const modal = document.getElementById('configModal');
     const deleteBtn = document.getElementById('deleteProfileBtn');
-    const modalTitle = document.querySelector('#configModal .modal-header h2');
 
     if (isNew) {
         // New profile
         editingProfileId = null;
-        modalTitle.textContent = 'New Profile';
         deleteBtn.style.display = 'none';
 
         // Clear form
@@ -1103,7 +1189,6 @@ window.openConfigModal = function(isNew = false) {
             const profile = profiles.find(p => p.id === currentProfileId);
             if (profile) {
                 editingProfileId = currentProfileId;
-                modalTitle.textContent = 'Edit Profile';
                 deleteBtn.style.display = profiles.length > 1 ? 'block' : 'none';
 
                 document.getElementById('profileNameInput').value = profile.name;
@@ -1114,7 +1199,6 @@ window.openConfigModal = function(isNew = false) {
         } else {
             // No profile selected, create new
             editingProfileId = null;
-            modalTitle.textContent = 'New Profile';
             deleteBtn.style.display = 'none';
             selectedProfileColor = '#0ea5e9';
             updateColorSelection();
@@ -1124,12 +1208,22 @@ window.openConfigModal = function(isNew = false) {
     // Sync debug mode checkbox (global setting, not per-profile)
     document.getElementById('debugMode').checked = debugMode;
 
+    // Render sidebar, reset to General tab, and show modal
+    renderConfigSidebar();
+    switchConfigTab('general');
     modal.classList.add('visible');
 }
 
 function closeConfigModal() {
     document.getElementById('configModal').classList.remove('visible');
     // Don't reset editingProfileId here to preserve state during form submission
+}
+
+window.switchConfigTab = function(tab) {
+    document.querySelectorAll('.config-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+    document.getElementById('configTabGeneral').classList.toggle('active', tab === 'general');
+    document.getElementById('configTabDisplay').classList.toggle('active', tab === 'display');
+    document.getElementById('configTabSecurity').classList.toggle('active', tab === 'security');
 }
 
 function setupColorPicker() {
@@ -1164,6 +1258,9 @@ window.saveProfile = async function() {
         return;
     }
 
+    const autoLockInput = document.getElementById('autoLockMinutes');
+    const autoLockValue = autoLockInput ? parseInt(autoLockInput.value) || 0 : 0;
+
     const profileData = {
         name: name,
         color: selectedProfileColor,
@@ -1175,7 +1272,7 @@ window.saveProfile = async function() {
         autoRefresh: parseInt(document.getElementById('autoRefresh').value) || 60,
         batchSize: parseInt(document.getElementById('batchSize').value) || 2,
         batchDelay: parseInt(document.getElementById('batchDelay').value) || 500,
-        autoLockMinutes: parseInt(document.getElementById('autoLockMinutes').value) || 0,
+        autoLockMinutes: autoLockValue,
         prefixes: document.getElementById('prefixesToRemove').value.split(',').map(p => p.trim()).filter(p => p),
         suffixes: document.getElementById('suffixesToRemove').value.split(',').map(s => s.trim()).filter(s => s)
     };
@@ -1196,6 +1293,7 @@ window.saveProfile = async function() {
         };
         profiles.push(newProfile);
         currentProfileId = newProfile.id;
+        editingProfileId = newProfile.id;
     }
 
     await saveProfiles();
@@ -1205,6 +1303,7 @@ window.saveProfile = async function() {
     localStorage.setItem('stepflow_debug', debugMode);
 
     updateProfileSelector();
+    renderConfigSidebar();
     closeConfigModal();
     editingProfileId = null;
 
@@ -1242,23 +1341,27 @@ window.deleteCurrentProfile = function() {
 
     if (!confirm('Are you sure you want to delete this profile?')) return;
 
-    const index = profiles.findIndex(p => p.id === editingProfileId);
+    const deletedId = editingProfileId;
+    const index = profiles.findIndex(p => p.id === deletedId);
     if (index !== -1) {
         profiles.splice(index, 1);
 
-        // Switch to first available profile
-        if (currentProfileId === editingProfileId) {
-            currentProfileId = profiles[0]?.id || null;
-        }
-
         // Clean up deleted profile's cache
-        const deletedCacheKey = `stepflow_cache_${editingProfileId}`;
+        const deletedCacheKey = `stepflow_cache_${deletedId}`;
         localStorage.removeItem(deletedCacheKey);
+
+        // Pick next profile in the sidebar (prefer same index, fallback to last)
+        const nextProfile = profiles[Math.min(index, profiles.length - 1)];
+        currentProfileId = nextProfile?.id || null;
+        editingProfileId = currentProfileId;
 
         saveProfiles();
         updateProfileSelector();
-        closeConfigModal();
-        editingProfileId = null;
+
+        // Select next profile in the sidebar (stay in modal)
+        if (currentProfileId) {
+            selectConfigProfile(currentProfileId);
+        }
 
         if (currentProfileId) {
             const profile = profiles.find(p => p.id === currentProfileId);
@@ -1396,9 +1499,17 @@ function updateFavoritesCount() {
 // ===================================
 
 function showError(message) {
-    const errorDiv = document.getElementById('error');
+    // If config modal is open, show error inside it; otherwise on the dashboard
+    const configModal = document.getElementById('configModal');
+    const isConfigOpen = configModal && configModal.classList.contains('visible');
+    const errorDiv = isConfigOpen
+        ? document.getElementById('configError')
+        : document.getElementById('error');
+
+    if (!errorDiv) return;
     errorDiv.textContent = message;
     errorDiv.classList.add('visible');
+    if (isConfigOpen) errorDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     setTimeout(() => {
         errorDiv.classList.remove('visible');
     }, 8000);
@@ -1892,6 +2003,8 @@ async function loadAllMachineExecutions(forceFetchAll = false) {
         debugLog(`Smart refresh: ${machinesToFetch.length}/${allVisibleMachines.length} machines need API call`);
     }
 
+    refreshAuthErrors = [];
+
     try {
         // Skip API calls if nothing needs refresh
         if (machinesToFetch.length > 0) {
@@ -1941,6 +2054,15 @@ async function loadAllMachineExecutions(forceFetchAll = false) {
         } else {
             // Differential update — pass ALL visible machines, not just fetched ones
             updateDashboardDifferential(allVisibleMachines);
+        }
+
+        // Surface auth errors without blocking the rest of the dashboard
+        if (refreshAuthErrors.length > 0) {
+            const names = refreshAuthErrors.map(arn => {
+                const m = allMachines.find(m => m.stateMachineArn === arn);
+                return m ? cleanMachineName(m.name) : arn.split(':').pop();
+            });
+            showError(`Access denied on ${refreshAuthErrors.length} machine(s): ${names.join(', ')}`);
         }
     } catch (error) {
         debugError('Error in loadAllMachineExecutions:', error);
@@ -2118,7 +2240,7 @@ async function loadMachineExecutions(machineArn, creds, retryCount = 0) {
 
         debugError(`Error loading executions for ${machineArn}:`, error.message);
 
-        // Detect auth errors (403 / expired credentials) and surface to user
+        // Track auth errors to surface them after all machines are loaded
         const isAuthError = error.message && (
             error.message.includes('403') ||
             error.message.includes('401') ||
@@ -2127,7 +2249,7 @@ async function loadMachineExecutions(machineArn, creds, retryCount = 0) {
             error.message.includes('AccessDenied')
         );
         if (isAuthError) {
-            throw error; // Bubble up so loadAllMachineExecutions can show the error
+            refreshAuthErrors.push(machineArn);
         }
 
         // On error, fall back to cached data if available
@@ -2158,11 +2280,18 @@ function renderDashboard(machines) {
         // Hide header when no machines
         header.style.display = 'none';
 
+        const searchTerm = document.getElementById('filterInput').value.trim();
         let message = 'No State Machines match your criteria.';
-        if (currentTab === 'favorites') {
+        if (currentTab === 'favorites' && searchTerm) {
+            message = `No favorites matching "${searchTerm}".`;
+        } else if (currentTab === 'favorites') {
             message = 'No favorites yet. Click the star icon to add State Machines to your favorites.';
+        } else if (currentListFilter && searchTerm) {
+            message = `No State Machines matching "${searchTerm}" in list "${currentListFilter}".`;
         } else if (currentListFilter) {
             message = `No State Machines in list "${currentListFilter}".`;
+        } else if (searchTerm) {
+            message = `No State Machines matching "${searchTerm}".`;
         }
 
         container.innerHTML = `
@@ -2688,11 +2817,12 @@ function toggleMachineExpanded(arn, row) {
 // ===================================
 
 const STATUS_COLORS = {
-    SUCCEEDED: { bg: '#dcfce7', text: '#166534', dot: '#10b981', label: 'Succeeded', icon: '&#x2714;' },
-    FAILED:    { bg: '#fee2e2', text: '#991b1b', dot: '#ef4444', label: 'Failed', icon: '&#x2718;' },
-    RUNNING:   { bg: '#dbeafe', text: '#1e40af', dot: '#3b82f6', label: 'Running', icon: '&#x27F3;' },
-    TIMED_OUT: { bg: '#fef3c7', text: '#92400e', dot: '#f59e0b', label: 'Timed Out', icon: '&#x23F1;' },
-    ABORTED:   { bg: '#f3f4f6', text: '#374151', dot: '#6b7280', label: 'Aborted', icon: '&#x2298;' }
+    SUCCEEDED:    { bg: '#dcfce7', text: '#166534', dot: '#10b981', label: 'Succeeded', icon: '&#x2714;' },
+    FAILED:       { bg: '#fee2e2', text: '#991b1b', dot: '#ef4444', label: 'Failed', icon: '&#x2718;' },
+    RUNNING:      { bg: '#dbeafe', text: '#1e40af', dot: '#3b82f6', label: 'Running', icon: '&#x27F3;' },
+    TIMED_OUT:    { bg: '#fef3c7', text: '#92400e', dot: '#f59e0b', label: 'Timed Out', icon: '&#x23F1;' },
+    ABORTED:      { bg: '#f3f4f6', text: '#374151', dot: '#6b7280', label: 'Aborted', icon: '&#x2298;' },
+    NOT_EXECUTED: { bg: '#f1f5f9', text: '#94a3b8', dot: '#cbd5e1', label: 'Not executed', icon: '&#x2014;' }
 };
 
 function collectRangeData(fromDate, toDate) {
@@ -2717,20 +2847,58 @@ function collectRangeData(fromDate, toDate) {
     const fromStart = new Date(fromDate);
     const toEnd = new Date(toDate);
 
-    allMachines.forEach(machine => {
-        const executions = machineExecutions.get(machine.stateMachineArn) || [];
-        const rangeExecs = executions.filter(exec => {
-            const execDate = new Date(exec.startDate);
-            return execDate >= fromStart && execDate <= toEnd;
-        }).sort((a, b) => new Date(b.startDate) - new Date(a.startDate));
+    // Build context label
+    let contextLabel = '';
+    const visibleMachines = getVisibleMachines();
+    if (currentListFilter && customLists[currentListFilter]) {
+        contextLabel = `List: ${currentListFilter} (${visibleMachines.length})`;
+    } else if (currentTab === 'favorites') {
+        contextLabel = `Favorites (${visibleMachines.length})`;
+    } else {
+        contextLabel = `All machines (${visibleMachines.length})`;
+    }
 
-        if (rangeExecs.length > 0) {
-            filteredMachines.push({ machine, executions: rangeExecs });
-            rangeExecs.forEach(e => { if (stats[e.status] !== undefined) stats[e.status]++; });
-        }
+    // Collect all matching executions across all machines
+    const allExecs = [];
+    const machinesWithExecs = new Set();
+    visibleMachines.forEach(machine => {
+        const executions = machineExecutions.get(machine.stateMachineArn) || [];
+        executions.forEach(exec => {
+            const execDate = new Date(exec.startDate);
+            if (execDate >= fromStart && execDate <= toEnd && shareStatusFilter.has(exec.status)) {
+                allExecs.push({ machine, exec });
+                machinesWithExecs.add(machine.stateMachineArn);
+                if (stats[exec.status] !== undefined) stats[exec.status]++;
+            }
+        });
     });
 
-    return { fromDate, toDate, dateRangeStr, isSameDay, profileName, profileColor, filteredMachines, stats };
+    // Chronological: flat list sorted by startDate
+    allExecs.sort((a, b) => new Date(a.exec.startDate) - new Date(b.exec.startDate));
+
+    // Idle machines (no executions in period) — appended at the end, sorted alphabetically
+    const idleMachines = visibleMachines
+        .filter(m => !machinesWithExecs.has(m.stateMachineArn))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    idleMachines.forEach(machine => {
+        allExecs.push({ machine, exec: null });
+    });
+
+    // Alphabetical: group by machine, sorted by name
+    if (shareSortMode === 'alphabetical') {
+        const machineMap = new Map();
+        allExecs.forEach(({ machine, exec }) => {
+            const arn = machine.stateMachineArn;
+            if (!machineMap.has(arn)) {
+                machineMap.set(arn, { machine, executions: [] });
+            }
+            if (exec) machineMap.get(arn).executions.push(exec);
+        });
+        machineMap.forEach(entry => filteredMachines.push(entry));
+        filteredMachines.sort((a, b) => a.machine.name.localeCompare(b.machine.name));
+    }
+
+    return { fromDate, toDate, dateRangeStr, isSameDay, profileName, profileColor, filteredMachines, allExecs, stats, contextLabel };
 }
 
 // Legacy wrapper for backward compatibility
@@ -2741,9 +2909,9 @@ function collectTodayData() {
 
 function generateEmailHTML() {
     const { fromDate, toDate } = getShareDateRange();
-    const { dateRangeStr, isSameDay, profileName, profileColor, filteredMachines, stats } = collectRangeData(fromDate, toDate);
+    const { dateRangeStr, isSameDay, profileName, profileColor, filteredMachines, allExecs, stats, contextLabel } = collectRangeData(fromDate, toDate);
     const total = Object.values(stats).reduce((a, b) => a + b, 0);
-    
+
     const reportTitle = isSameDay ? 'Daily Report' : 'Period Report';
 
     // Outlook-compatible HTML: no empty divs, colored ● chars, explicit background-color
@@ -2767,7 +2935,7 @@ function generateEmailHTML() {
       <td style="background-color:#1e293b;padding:24px 28px;">
         <div style="font-size:22px;font-weight:700;color:#ffffff;letter-spacing:-0.5px;">Stepflow</div>
         <div style="font-size:13px;color:#94a3b8;margin-top:6px;">${reportTitle} &mdash; ${dateRangeStr}</div>
-        <div style="margin-top:8px;"><span style="display:inline-block;padding:3px 12px;border-radius:10px;font-size:11px;font-weight:600;background-color:${profileColor};color:#ffffff;line-height:1.4;">${profileName}</span></div>
+        <div style="margin-top:8px;"><span style="display:inline-block;padding:3px 12px;border-radius:10px;font-size:11px;font-weight:600;background-color:${profileColor};color:#ffffff;line-height:1.4;">${profileName}</span>${contextLabel && !contextLabel.startsWith('All') ? `<span style="display:inline-block;padding:3px 12px;margin-left:6px;border-radius:10px;font-size:11px;font-weight:600;background-color:rgba(255,255,255,0.15);color:#e2e8f0;line-height:1.4;">${contextLabel}</span>` : ''}</div>
       </td>
     </tr>
     <!-- Summary -->
@@ -2806,28 +2974,76 @@ function generateEmailHTML() {
     <tr>
       <td style="background-color:#ffffff;padding:20px 28px;border:1px solid #e2e8f0;border-top:none;">`;
 
-    if (filteredMachines.length === 0) {
+    if (allExecs.length === 0) {
         html += `<div style="text-align:center;padding:30px 0;color:#94a3b8;font-style:italic;">No executions in this period.</div>`;
+    } else if (shareSortMode === 'chronological') {
+        // Flat chronological timeline: box-drawing connectors with arrows
+        html += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px;">`;
+        allExecs.forEach(({ machine, exec }, idx) => {
+            const cName = cleanMachineName(machine.name);
+            const isLast = idx === allExecs.length - 1;
+            const connector = isLast ? '&#x2514;' : '&#x251C;'; // └ or ├
+            if (!exec) {
+                const c = STATUS_COLORS.NOT_EXECUTED;
+                html += `
+              <tr>
+                <td style="padding:0 4px 0 0;vertical-align:middle;white-space:nowrap;font-family:monospace;font-size:13px;line-height:28px;color:#cbd5e1;">${connector}&#x2500;&#x2500;</td>
+                <td style="padding:5px 8px;font-weight:600;color:#94a3b8;">${cName}</td>
+                <td style="padding:5px 8px;">
+                  <span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;background-color:${c.bg};color:${c.text};line-height:1.4;">${c.label}</span>
+                </td>
+                <td style="padding:5px 8px;color:#64748b;"></td>
+                <td style="padding:5px 8px;color:#64748b;text-align:right;"></td>
+              </tr>`;
+                return;
+            }
+            const c = STATUS_COLORS[exec.status] || STATUS_COLORS.ABORTED;
+            const execDate = new Date(exec.startDate);
+            const dateStr = isSameDay ? '' : execDate.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ';
+            const startTime = execDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const duration = exec.stopDate
+                ? formatDuration(new Date(exec.stopDate) - new Date(exec.startDate))
+                : 'Running...';
+
+            html += `
+              <tr>
+                <td style="padding:0 4px 0 0;vertical-align:middle;white-space:nowrap;font-family:monospace;font-size:13px;line-height:28px;"><span style="color:#cbd5e1;">${connector}&#x2500;</span><span style="color:${c.dot};">&#x25B6;</span></td>
+                <td style="padding:5px 8px;font-weight:600;color:#0f172a;">${cName}</td>
+                <td style="padding:5px 8px;">
+                  <span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;background-color:${c.bg};color:${c.text};line-height:1.4;">${c.label}</span>
+                </td>
+                <td style="padding:5px 8px;color:#64748b;">${dateStr}${startTime}</td>
+                <td style="padding:5px 8px;color:#64748b;text-align:right;">${duration}</td>
+              </tr>`;
+        });
+        html += `</table>`;
     } else {
+        // Alphabetical: grouped by machine
         filteredMachines.forEach(({ machine, executions }, idx) => {
             const cName = cleanMachineName(machine.name);
-            const machineStats = {};
-            executions.forEach(e => { machineStats[e.status] = (machineStats[e.status] || 0) + 1; });
+            const isIdle = executions.length === 0;
 
             if (idx > 0) html += `<div style="border-top:1px solid #e2e8f0;margin:16px 0;height:1px;font-size:0;">&nbsp;</div>`;
 
             // Machine name
-            html += `<div style="font-size:14px;font-weight:600;color:#0f172a;margin-bottom:4px;">${cName}</div>`;
+            html += `<div style="font-size:14px;font-weight:600;color:${isIdle ? '#94a3b8' : '#0f172a'};margin-bottom:4px;">${cName}</div>`;
 
-            // Status badges using table cells for Outlook compat
-            html += `<div style="margin-bottom:10px;">`;
-            Object.entries(machineStats).forEach(([status, count]) => {
-                const c = STATUS_COLORS[status] || STATUS_COLORS.ABORTED;
-                html += `<span style="display:inline-block;padding:3px 10px;margin-right:6px;margin-bottom:4px;border-radius:10px;font-size:11px;font-weight:600;background-color:${c.bg};color:${c.text};line-height:1.4;">${count} ${c.label}</span>`;
-            });
-            html += `</div>`;
+            if (isIdle) {
+                const c = STATUS_COLORS.NOT_EXECUTED;
+                html += `<div style="margin-bottom:10px;"><span style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:11px;font-weight:600;background-color:${c.bg};color:${c.text};line-height:1.4;">${c.label}</span></div>`;
+            } else {
+                // Status badges
+                const machineStats = {};
+                executions.forEach(e => { machineStats[e.status] = (machineStats[e.status] || 0) + 1; });
+                html += `<div style="margin-bottom:10px;">`;
+                Object.entries(machineStats).forEach(([status, count]) => {
+                    const c = STATUS_COLORS[status] || STATUS_COLORS.ABORTED;
+                    html += `<span style="display:inline-block;padding:3px 10px;margin-right:6px;margin-bottom:4px;border-radius:10px;font-size:11px;font-weight:600;background-color:${c.bg};color:${c.text};line-height:1.4;">${count} ${c.label}</span>`;
+                });
+                html += `</div>`;
+            }
 
-            // Executions table - show date if multi-day range
+            // Executions table
             html += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px;">`;
             executions.forEach(exec => {
                 const c = STATUS_COLORS[exec.status] || STATUS_COLORS.ABORTED;
@@ -2899,6 +3115,16 @@ window.openShareModal = function() {
     // Mark "Today" button as active
     setShareRangeActive('today');
 
+    // Reset share filters
+    shareStatusFilter = new Set(['SUCCEEDED', 'FAILED', 'RUNNING', 'TIMED_OUT', 'ABORTED']);
+    shareSortMode = 'chronological';
+    document.querySelectorAll('.share-status-toggle').forEach(btn => btn.classList.remove('inactive'));
+    document.getElementById('sortChronoBtn').classList.add('active');
+    document.getElementById('sortAlphaBtn').classList.remove('active');
+
+    // Update context badge
+    updateShareContextBadge();
+
     preview.innerHTML = generateEmailHTML();
 
     modal.classList.add('visible');
@@ -2907,10 +3133,10 @@ window.openShareModal = function() {
 
 // Set active state on quick range buttons
 function setShareRangeActive(rangeType) {
-    document.querySelectorAll('.quick-range-btn').forEach(btn => {
+    document.querySelectorAll('.share-quick-range .quick-range-btn').forEach(btn => {
         btn.classList.remove('active');
     });
-    const activeBtn = document.querySelector(`.quick-range-btn[onclick*="'${rangeType}'"]`);
+    const activeBtn = document.querySelector(`.share-quick-range .quick-range-btn[onclick*="'${rangeType}'"]`);
     if (activeBtn) activeBtn.classList.add('active');
 }
 
@@ -2950,19 +3176,60 @@ window.setShareRange = function(rangeType) {
     dateFromInput.value = toDatetimeLocalStr(fromDate);
     dateToInput.value = toDatetimeLocalStr(toDate);
     
-    setShareRangeActive(rangeType);
     updateSharePreview();
+    setShareRangeActive(rangeType);
 }
 
 // Update preview when dates change
 window.updateSharePreview = function() {
     const preview = document.getElementById('sharePreview');
     preview.innerHTML = generateEmailHTML();
-    
+
     // Clear active state on quick range buttons (user selected custom range)
-    document.querySelectorAll('.quick-range-btn').forEach(btn => {
+    document.querySelectorAll('.share-quick-range .quick-range-btn').forEach(btn => {
         btn.classList.remove('active');
     });
+}
+
+// Toggle a status in the share filter
+window.toggleShareStatus = function(status) {
+    if (shareStatusFilter.has(status)) {
+        if (shareStatusFilter.size <= 1) return; // Keep at least one active
+        shareStatusFilter.delete(status);
+    } else {
+        shareStatusFilter.add(status);
+    }
+    const btn = document.querySelector(`.share-status-toggle[data-status="${status}"]`);
+    if (btn) btn.classList.toggle('inactive', !shareStatusFilter.has(status));
+
+    const preview = document.getElementById('sharePreview');
+    preview.innerHTML = generateEmailHTML();
+}
+
+// Change sort mode
+window.setShareSort = function(mode) {
+    shareSortMode = mode;
+    document.getElementById('sortChronoBtn').classList.toggle('active', mode === 'chronological');
+    document.getElementById('sortAlphaBtn').classList.toggle('active', mode === 'alphabetical');
+
+    const preview = document.getElementById('sharePreview');
+    preview.innerHTML = generateEmailHTML();
+}
+
+// Update the context badge in the share modal
+function updateShareContextBadge() {
+    const badge = document.getElementById('shareContextBadge');
+    if (!badge) return;
+    const visibleMachines = getVisibleMachines();
+    let label;
+    if (currentListFilter && customLists[currentListFilter]) {
+        label = `📋 List: ${currentListFilter} (${visibleMachines.length})`;
+    } else if (currentTab === 'favorites') {
+        label = `⭐ Favorites (${visibleMachines.length})`;
+    } else {
+        label = `All machines (${visibleMachines.length})`;
+    }
+    badge.textContent = label;
 }
 
 // Get the selected date range
@@ -3050,33 +3317,54 @@ window.copyShareToClipboard = async function() {
 
 function generatePlainText() {
     const { fromDate, toDate } = getShareDateRange();
-    const { dateRangeStr, isSameDay, profileName, filteredMachines, stats } = collectRangeData(fromDate, toDate);
+    const { dateRangeStr, isSameDay, profileName, filteredMachines, allExecs, stats, contextLabel } = collectRangeData(fromDate, toDate);
     const total = Object.values(stats).reduce((a, b) => a + b, 0);
-    
+
     const reportTitle = isSameDay ? 'DAILY REPORT' : 'PERIOD REPORT';
 
     let lines = [];
     lines.push(`STEPFLOW - ${reportTitle}`);
-    lines.push(`${dateRangeStr} | Profile: ${profileName}`);
+    const contextSuffix = contextLabel && !contextLabel.startsWith('All') ? ` | ${contextLabel}` : '';
+    lines.push(`${dateRangeStr} | Profile: ${profileName}${contextSuffix}`);
     lines.push('');
     lines.push(`Summary: ${stats.SUCCEEDED} succeeded | ${stats.FAILED} failed | ${stats.RUNNING} running | ${total} total`);
     lines.push('');
 
-    if (filteredMachines.length === 0) {
+    if (allExecs.length === 0) {
         lines.push('No executions in this period.');
+    } else if (shareSortMode === 'chronological') {
+        allExecs.forEach(({ machine, exec }) => {
+            const cName = cleanMachineName(machine.name);
+            if (!exec) {
+                lines.push(`${cName} | Not executed`);
+                return;
+            }
+            const execDate = new Date(exec.startDate);
+            const dateStr = isSameDay ? '' : execDate.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ';
+            const startTime = execDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const duration = exec.stopDate
+                ? formatDuration(new Date(exec.stopDate) - new Date(exec.startDate))
+                : 'Running...';
+            lines.push(`${cName} | ${exec.status} | ${dateStr}${startTime} | ${duration}`);
+        });
+        lines.push('');
     } else {
         filteredMachines.forEach(({ machine, executions }) => {
             const cName = cleanMachineName(machine.name);
             lines.push(`> ${cName}`);
-            executions.forEach(exec => {
-                const execDate = new Date(exec.startDate);
-                const dateStr = isSameDay ? '' : execDate.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ';
-                const startTime = execDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                const duration = exec.stopDate
-                    ? formatDuration(new Date(exec.stopDate) - new Date(exec.startDate))
-                    : 'Running...';
-                lines.push(`  ${exec.status} | ${dateStr}${startTime} | ${duration}`);
-            });
+            if (executions.length === 0) {
+                lines.push(`  Not executed`);
+            } else {
+                executions.forEach(exec => {
+                    const execDate = new Date(exec.startDate);
+                    const dateStr = isSameDay ? '' : execDate.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ';
+                    const startTime = execDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    const duration = exec.stopDate
+                        ? formatDuration(new Date(exec.stopDate) - new Date(exec.startDate))
+                        : 'Running...';
+                    lines.push(`  ${exec.status} | ${dateStr}${startTime} | ${duration}`);
+                });
+            }
             lines.push('');
         });
     }
